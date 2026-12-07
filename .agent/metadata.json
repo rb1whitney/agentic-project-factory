@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-11-28T00:31:56.871758+00:00",
+  "compiled_at": "2026-12-07T05:27:23.212020+00:00",
   "standard_locations": {
     "agents": ".agent/agents",
     "skills": ".agent/skills",
@@ -95,16 +95,15 @@
       "description": "The Operational Excellence Authority. Owns project lifecycle, governance gates, and final release certification.",
       "version": "2.2",
       "source_file": ".agent/agents/swarm-supervisor.yaml"
+    },
+    {
+      "name": "workspace-sync-agent",
+      "description": "Syncs repo docs and agent logs with Google Drive and claude.ai via confined Claude Code DMZ (claude -p) and skill-claude-workspace-sync.",
+      "version": "2.2",
+      "source_file": ".agent/agents/workspace-sync-agent.yaml"
     }
   ],
   "skills": [
-    {
-      "name": "presentation-architect",
-      "description": "Build management-consulting-grade presentations from raw technical, strategic, architecture, incident, or operational material. Narrative first, visuals second, editable PowerPoint last. Use when the user asks to create, redesign, improve, storyboard, or audit a presentation.",
-      "path": ".agent/skills/presentation-architect",
-      "references_count": 6,
-      "invoked_contracts": []
-    },
     {
       "name": "skill-always-on-memory",
       "description": "Persistent SQLite-based cognitive layer for cross-session interaction logging and insight distillation.",
@@ -121,6 +120,15 @@
       "references_count": 68,
       "invoked_contracts": [
         "aws-cloud-architecture-audit"
+      ]
+    },
+    {
+      "name": "skill-claude-workspace-sync",
+      "description": "Sync repo markdown, tracks and docs with claude.ai artifacts (Docs, Slides, HTML) and Claude Projects. Use when asked to publish a local doc as an artifact, pull a claude.ai doc into the repo, link a doc to a Project, or check whether repo and claude.ai copies drifted.",
+      "path": ".agent/skills/skill-claude-workspace-sync",
+      "references_count": 4,
+      "invoked_contracts": [
+        "workspace-artifact-sync-gate"
       ]
     },
     {
@@ -391,6 +399,16 @@
       "tier": "auto_promote",
       "promotion_score": 1.0,
       "path": ".agent/contracts/sre-telemetry-incident-response.yaml"
+    },
+    {
+      "id": "workspace-artifact-sync-gate",
+      "trigger": "Sync repo markdown with claude.ai artifacts and Claude Projects: classify drift, push or pull one artifact, record the result",
+      "source_parents": [
+        "skill-claude-workspace-sync"
+      ],
+      "tier": "auto_promote",
+      "promotion_score": 0.9192,
+      "path": ".agent/contracts/workspace-artifact-sync-gate.yaml"
     }
   ]
 }

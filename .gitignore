@@ -198,6 +198,14 @@ mcp-servers/mcp-*/
 # --- AST Cache & Generated Graphs ---
 .ast_cache/
 code_map.md
+
+# --- Google Workspace Staging Area (never commit payloads/inbound/quarantine) ---
+agentic-google-staging-area/outbound/*
+agentic-google-staging-area/inbound/*
+agentic-google-staging-area/quarantine/*
+!agentic-google-staging-area/outbound/.gitkeep
+!agentic-google-staging-area/inbound/.gitkeep
+!agentic-google-staging-area/quarantine/.gitkeep
 relationship_graph.json
 symbol_map.json
 

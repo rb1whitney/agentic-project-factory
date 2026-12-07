@@ -79,4 +79,28 @@ Purpose: a core diagram is the narrative's organizing model.
 
 Use when the architecture / causal model is itself the key insight.
 
+## 11. SPINE CHART
+Purpose: show time or progress across a shared axis.
+- Horizontal week bars on a shared axis reused across slides (e.g., staging `11` -> prod `2` -> latest `1` + coral `4–5`).
+
+## 12. DOT CHART
+Purpose: prove consolidation or reduction visually.
+- Dim squares -> transition arrow with effort label (`8 weeks · 2 people`) -> silver squares.
+
+## 13. STAIRCASE
+Purpose: expose a failure loop vs. a single-pass fix.
+- Coral steps (`crash`, `fix`, `redeploy`) stacked against one accent vertical line (`found all on first boot`).
+
+## 14. DECISION STRIP
+Purpose: make a technical choice auditable in one glance.
+- Three cards: `CHOSE` (accent `#8E96E8`), `REJECTED` (coral `#F26B5B`), `TRADE-OFF ACCEPTED` (silver).
+
+## 15. FORK DIAGRAM
+Purpose: show how one constraint splits impact across two audiences.
+- `cause` -> `shared constraint` -> two audience boxes (e.g., `managers · cost` / `developers · match`).
+
+## 16. STATEMENT SLIDE
+Purpose: cover, Turn, and close.
+- Near-empty canvas: one large Cambria serif claim, one supporting line, and three numeric beats (`40–96pt` number + short label).
+
 Pattern selection is subordinate to the claim.
