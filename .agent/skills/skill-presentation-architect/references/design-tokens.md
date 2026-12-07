@@ -35,3 +35,29 @@ Use sentence case for titles.
 Design strictly serves the argument.
 
 Tokens are defaults, not a substitute for composition.
+
+## Silver & Slate Profile (`silver-slate`)
+
+Near-monochrome editorial theme for 16:9 widescreen (`13.33" × 7.5"`, `0.6"` margins), editable in PowerPoint and Google Slides.
+
+### Palette
+- Canvas: `#15171F` (with soft glow and faint silver curve lines in one corner)
+- Cards: `#232633` with `#3E4356` border
+- Darker band: `#2E3242`
+- Text: headers `#F2F3F7`, body `#C2C6D3`, muted `#8A8FA3`
+- Accent ("this works"): periwinkle `#8E96E8`
+- Silver focus: gradient `#F4F5F9 -> #C9CDD8 -> #8F94A8` with dark text (max **one** focus element per slide: the thing the title is about)
+- Problem only: coral `#F26B5B` (**hold back until the story's Turn**)
+
+### Strict Type Scale (`pt` — never shrink below `14pt`; cut words or split slide instead)
+- Slide headers: `30pt`
+- Subheads & key callouts: `26pt`
+- Body text & card titles: `16pt`
+- Floor (labels, captions, code, table cells): `14pt`
+- Giant statement numbers (`16 s`, `1 week`, `4–5 weeks`): `40–96pt`
+
+### Fonts & Chrome
+- `Arial`: headers and body
+- `Courier New`: code, commands, file names, mono labels
+- `Cambria` (serif): cover title, hero numbers, statement slides only
+- Chrome: top-right 3-act tracker pills (current act filled in silver), bottom-right slide number; **no** eyebrow labels, confidentiality footers, or accent stripes.

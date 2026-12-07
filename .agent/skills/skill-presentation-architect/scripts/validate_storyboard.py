@@ -2,8 +2,8 @@
 """Deterministic gate for presentation-architect artifacts.
 
 Usage:
-  validate_storyboard.py <storyboard.yaml>           # schemas/storyboard.md shape
-  validate_storyboard.py --brief <narrative-brief.yaml>  # schemas/narrative-brief.md shape
+  validate_storyboard.py [--profile default|silver-slate] <storyboard.yaml>
+  validate_storyboard.py [--profile default|silver-slate] --brief <narrative-brief.yaml>
 
 Exit 0 = pass, 1 = defects found (listed one per line), 2 = unreadable input.
 Heuristics only: a pass does not replace the human narrative review.
@@ -22,7 +22,13 @@ STRUCTURES = {
 }
 MAX_TITLE_WORDS = 15
 MIN_TITLE_WORDS = 5
+SILVER_MAX_TITLE_WORDS = 8
+SILVER_MIN_TITLE_WORDS = 3
 MAX_TAKEAWAYS = 3
+BANNED_WORDS = re.compile(
+    r"\b(leverage|robust|seamless|synergy|transformative|unlock|holistic|tour de force)\b",
+    re.IGNORECASE,
+)
 # Verbs/linking words an assertion title usually carries; topic labels rarely do.
 ASSERTION_HINT = re.compile(
     r"\b(is|are|was|were|can|cannot|does|do|did|will|would|should|must|"
@@ -42,12 +48,20 @@ def _load(path: str) -> dict | list:
         sys.exit(2)
 
 
-def check_storyboard(data) -> list[str]:
+def _check_banned(text: str, tag: str, field: str, defects: list[str]) -> None:
+    match = BANNED_WORDS.search(text or "")
+    if match:
+        defects.append(f"{tag} | banned consultant word '{match.group(0)}' in {field}")
+
+
+def check_storyboard(data, profile: str = "default") -> list[str]:
     defects: list[str] = []
     slides = data.get("storyboard") if isinstance(data, dict) else data
     if not isinstance(slides, list) or not slides:
         return ["storyboard | missing or empty list under 'storyboard'"]
     seen_numbers = set()
+    min_w = SILVER_MIN_TITLE_WORDS if profile == "silver-slate" else MIN_TITLE_WORDS
+    max_w = SILVER_MAX_TITLE_WORDS if profile == "silver-slate" else MAX_TITLE_WORDS
     for idx, s in enumerate(slides, 1):
         tag = f"slide {s.get('slide', idx)}"
         num = s.get("slide")
@@ -59,15 +73,23 @@ def check_storyboard(data) -> list[str]:
         if not title:
             defects.append(f"{tag} | empty title")
         else:
-            if words < MIN_TITLE_WORDS:
-                defects.append(f"{tag} | title is {words} words; topic label, not assertion: '{title}'")
-            if words > MAX_TITLE_WORDS:
-                defects.append(f"{tag} | title is {words} words; limit {MAX_TITLE_WORDS}")
-            if words >= MIN_TITLE_WORDS and not ASSERTION_HINT.search(title):
+            if words < min_w:
+                defects.append(f"{tag} | title is {words} words; min {min_w} for {profile}: '{title}'")
+            if words > max_w:
+                defects.append(f"{tag} | title is {words} words; limit {max_w} for {profile}")
+            if profile != "silver-slate" and words >= min_w and not ASSERTION_HINT.search(title):
                 defects.append(f"{tag} | no assertion verb detected; review title: '{title}'")
+            if profile == "silver-slate":
+                _check_banned(title, tag, "title", defects)
         for key in ("purpose", "narrative_beat", "audience_question", "visual_thesis"):
             if not str(s.get(key) or "").strip():
                 defects.append(f"{tag} | missing {key}")
+            elif profile == "silver-slate":
+                _check_banned(str(s.get(key)), tag, key, defects)
+        if profile == "silver-slate":
+            if not str(s.get("speaker_notes") or "").strip():
+                defects.append(f"{tag} | missing speaker_notes (required in silver-slate)")
+            _check_banned(str(s.get("speaker_notes") or ""), tag, "speaker_notes", defects)
         thesis = str(s.get("visual_thesis") or "")
         if re.fullmatch(r"\s*(cover|title|bullets?|two[- ]column|card grid|layout)\s*", thesis, re.I):
             defects.append(f"{tag} | visual_thesis is a layout name, not a claim about what to see")
@@ -78,11 +100,18 @@ def check_storyboard(data) -> list[str]:
     return defects
 
 
-def check_brief(data) -> list[str]:
+def check_brief(data, profile: str = "default") -> list[str]:
     defects: list[str] = []
     if not isinstance(data, dict):
         return ["brief | root must be a mapping"]
     sentence = ((data.get("big_idea") or {}).get("sentence") or "").strip()
+    if profile == "silver-slate":
+        _check_banned(sentence, "big_idea", "sentence", defects)
+        acts = (data.get("story") or {}).get("acts") or []
+        if len(acts) != 3:
+            defects.append(f"story.acts | expected 3 acts for silver-slate, got {len(acts)}")
+        if not str((data.get("story") or {}).get("turn") or "").strip():
+            defects.append("story.turn | empty (required for silver-slate)")
     if not sentence:
         defects.append("big_idea.sentence | empty")
     elif len(sentence.split()) > 45:
@@ -123,13 +152,24 @@ def check_brief(data) -> list[str]:
 
 def main(argv: list[str]) -> int:
     brief_mode = "--brief" in argv
-    args = [a for a in argv if a != "--brief"]
-    if len(args) != 1:
+    profile = "default"
+    args: list[str] = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--brief":
+            i += 1
+        elif argv[i] == "--profile" and i + 1 < len(argv):
+            profile = argv[i + 1]
+            i += 2
+        else:
+            args.append(argv[i])
+            i += 1
+    if profile not in ("default", "silver-slate") or len(args) != 1:
         print(__doc__)
         return 2
     data = _load(args[0])
-    defects = check_brief(data) if brief_mode else check_storyboard(data)
-    kind = "brief" if brief_mode else "storyboard"
+    defects = check_brief(data, profile) if brief_mode else check_storyboard(data, profile)
+    kind = f"{profile} { 'brief' if brief_mode else 'storyboard' }"
     if defects:
         print(f"FAIL | {kind} | {len(defects)} defect(s)")
         for d in defects:

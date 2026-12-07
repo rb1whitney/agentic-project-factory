@@ -1,0 +1,40 @@
+id: workspace-artifact-sync-gate
+trigger: 'Sync repo markdown with claude.ai artifacts and Claude Projects: classify drift, push or pull
+  one artifact, record the result'
+input_schema:
+  required:
+    local_path: path
+    artifact_slug: string
+  optional:
+    live_version: string
+output_schema:
+  sync_state: string
+  next_step: string
+preconditions:
+- Active branch MUST NOT be master or main
+- USER confirms before any publish, pull or record
+postconditions:
+- Manifest records hash and artifact version only after a successful sync
+resources:
+- .agent/skills/skill-claude-workspace-sync/references/
+- .agent/skills/skill-claude-workspace-sync/scripts/
+side_effects:
+  filesystem: writes artifact-manifest.json and the linked local file on pull
+  network: claude.ai artifacts via MCP tools
+source_parents:
+- skill-claude-workspace-sync
+action_templates:
+- git branch --show-current | bin/rtk
+- /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status | bin/rtk
+- /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote {artifact_slug}={live_version}
+  | bin/rtk
+bindings:
+  skill-claude-workspace-sync:
+    skill_dir: .agent/skills/skill-claude-workspace-sync
+verifier_stats:
+  coverage: 0.7308
+  binding: 1.0
+  replacement: 1.0
+  risk: 0.0
+  promotion_score: 0.9192
+  tier: auto_promote
