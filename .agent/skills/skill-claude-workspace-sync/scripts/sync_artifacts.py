@@ -136,8 +136,14 @@ def cmd_stage(args) -> int:
     shutil.copy2(src, dest)
     data = load_stage()
     data["entries"] = [e for e in data["entries"] if e["name"] != src.name]
-    data["entries"].append({"name": src.name, "sha256": sha256(dest), "status": "staged",
-                            "drive_id": None, "origin": str(src.relative_to(REPO_ROOT)) if REPO_ROOT in src.parents else "external"})
+    origin = str(src.relative_to(REPO_ROOT)) if REPO_ROOT in src.parents else "external"
+    data["entries"].append({
+        "name": src.name,
+        "sha256": sha256(dest),
+        "status": "staged",
+        "drive_id": None,
+        "origin": origin,
+    })
     save_stage(data)
     print(f"staged {src.name} sha={sha256(dest)[:12]}")
     return 0
