@@ -1,0 +1,1 @@
+../../.claude/agents/workspace-sync-agent.md
