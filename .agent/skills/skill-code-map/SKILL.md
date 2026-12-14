@@ -53,6 +53,7 @@ Extract AST symbol map, call/import graph (`relationship_graph`), git forensics 
    - **Fork 2A (Code / Terraform AST)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/graph_builder.py <target_dir> --format graphify --output graph.json` (or `auto_context.py "<task_query>" --src <target_dir> --max-tokens 8000`).
    - **Fork 2B (Kubernetes live API + manifests)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/k8s_graphify_extract.py --kubeconfig <kubeconfig> -n <ns> --manifests <dir> --merge-with graph.json --out unified-graph.json`.
    - **Fork 2C (GCP Cloud Asset Inventory + IAM)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/gcp_catalog.py --project <gcp_project_id> --include-iam --merge-with unified-graph.json --out gcp-unified-graph.json` (uses `--content-type=resource`; never requires SCC Premium).
+   - **Fork 2D (AWS inventory + IAM roles)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/aws_catalog.py --region <region> --profile <profile> --role-prefix <project> --merge-with k8s-graph.json --out aws-unified-graph.json` (read-only describe/list plus IAM policy document reads; `No dependents` means unknown; exit 1 means partial, see `graph.incomplete`; output holds account IDs, never commit).
    - **Fork 2D (Structural rules / 6-Pillar audit)**: Run `well_architected_audit.py <target_dir> --pillar ALL` or `ast-grep run`.
 3. **Query candidates**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/semantic_query.py --graph <graph.json> query|lineage|find-usages <symbol>`.
    - **Fork 3A (Footer states list is complete, e.g. Go package imports)**: Answer directly from the returned list without re-searching.
@@ -108,7 +109,7 @@ GC=.agent/skills/skill-code-map/scripts/gcp_catalog.py
 | **AST Symbol Map & Dependency Graph** | Tree-sitter symbol extraction (`code_map.md`) & import/call graphs | `scripts/code_mapper.py`, `scripts/graph_builder.py`, `scripts/search_map.py`, `scripts/read_code_map.py` |
 | **Semantic Lineage, Impact & Surgery** | Cross-file symbol usage, Mermaid lineage, AST node replacement | `scripts/semantic_query.py`, `scripts/semantic_edit.py`, `scripts/codemap_graphify_mcp.py` |
 | **6-Pillar Well-Architected & Policy Engine** | Static `SEC`/`REL`/`OPS`/`PERF`/`COST`/`SUS` audit & Kodus policy hydration | `scripts/well_architected_audit.py`, `scripts/local_extract.py`, `scripts/hydrate_policies.py`, `scripts/sgconfig.yml`, `scripts/rules/`, `resources/RULE_AUTHORING_GUIDE.md` |
-| **IaC Drift, Vault Lint & Cloud/K8s Catalog** | Desired-vs-live K8s/Vault drift, OpenAPI/CRD catalog, GCP CAI inventory, env-diff | `scripts/state_graph.py`, `scripts/k8s_catalog.py`, `scripts/gcp_catalog.py`, `scripts/k8s_graphify_extract.py` |
+| **IaC Drift, Vault Lint & Cloud/K8s Catalog** | Desired-vs-live K8s/Vault drift, OpenAPI/CRD catalog, AWS and GCP inventory, env-diff | `scripts/state_graph.py`, `scripts/k8s_catalog.py`, `scripts/gcp_catalog.py`, `scripts/aws_catalog.py`, `scripts/k8s_graphify_extract.py` |
 | **Graph vs Search, Multi-Repo Index & Scoring** | Choosing graph or search, indexing many repositories, cross-repo dependencies, scoring file-list answers | `references/graph-vs-search.md`, `scripts/graph_of_graphs.py`, `scripts/manifest_deps.py`, `scripts/eval_score.py` |
 
 ## Error Recovery
