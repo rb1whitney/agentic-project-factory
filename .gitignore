@@ -191,7 +191,7 @@ mcp-servers/mcp-*/
 .cursor/
 .agents/*
 !.agents/hooks.json
-.pi/*
+.pi/
 .antigravitycli/
 .antigravity/
 .opencode/
