@@ -565,3 +565,126 @@ Repos: gson yapf brotli zx ax magika langextract libphonenumber googletest. Outp
 - `scripts/hydrate.sh` selects a Python that imports `yaml` and `jsonschema`.
 - **2026-11-27 17:07 MST**: User `aws login` returned a root identity and `GetAccountPlanState` had no data; AWS docs say new-experience projects have no root user, so likely wrong sign-in session. Advised `aws logout` and choosing the project. No AWS calls made by agent.
 - **2026-11-27 17:31:11 MST**: Enhanced all 15 `.agent/skills/skill-*/SKILL.md` files to Uber's Skill Code-Smell Linter & Papercut standard: created `scripts/sap/lint_skills.py` (enforces frontmatter, `<500` lines, concrete `bash`/`sh` commands, numbered steps, explicit verification, and `## Error Recovery` table without vague "try again" fixes), `bin/log_papercut.py` (structured JSONL papercut logger), and `tests/test_skill_linter.py` (`3/3` passed, `ruff` 0 errors). Recompiled `.agent/metadata.json` (`15 agents, 16 skills, 15 contracts`) and verified `15/15 skills passed` `lint_skills.py` on branch `feat/uber-skill-standard`.
+- **2026-11-27 17:33 MST**: Confirmed account is a new-experience project (SCP denies console IAM users). Moved AWS code, overlays, tests to `us-east-2`; rewrote guide sign-in and bootstrap principal.
+- **2026-11-27 17:39 MST**: User ran AWS probes in the project account: plan `FREE`/`ACTIVE`, 100 USD credits left, expires 2027-05-27; `m7i-flex.large` eligible; vCPU quota 32; principal is `role/managed/AccountFullAccessRole`. Next: user runs bootstrap plan.
+- **2026-11-27 18:33 MST**: AWS `dev` launched end to end (us-east-2): bootstrap 10, platform 69 resources; fixes: explicit EKS access entry, metrics-server addon, `aws_catalog.py` credential check (restored from stash, stash kept). `verify_deployment.py aws` 19/19; graph 2800 nodes/1814 links. Open: app health URL 401; cluster still running; teardown and staging not run.
+- **2026-11-27 18:45 MST**: Tested AWS code map on live `dev`: counts match CLI, no seeded secrets in graphs; added secret/image/target-group/access/OIDC/EIP bridges and live-cloud evidence label; mesh deny verified; rewrote `docs/aws_architecture.md` + `aws_getting_started.md` in GCP structure. Open: audit-service image 1 critical/13 high, HTTP only, 401 health URL, 1072 dangling repo-graph edges, teardown/staging not run. Cluster still running.
+- **2026-11-27 19:05:28 MST**: Added Istio `Sidecar` (`cloud-boot-app-egress-scope`, `REGISTRY_ONLY`, `./*` + `istio-system/*`), `ServiceEntry` (`cloud-secretmanager-egress`), and `EnvoyFilter` (`edge-gateway-local-ratelimit`, `100 req/min` token bucket) to `projects/managed-cloud-infra/gitops-platform/fleet/apps/base/three-service-mesh/istio-mesh.yaml`, plus `meshConfig.outboundTrafficPolicy.mode: REGISTRY_ONLY` in `gitops-platform/values.yaml` (left Claude's AWS files untouched). Verified `kubectl kustomize` (`local`, `gcp`, `gcp-staging`, `aws`, `aws-staging`) and `helm template` (`HELM_BASE_OK`, `HELM_GCP_STAGING_OK`).
+- **2026-11-27 19:06 MST**: Fixed on live dev: audit image clean (v0.1.1); HTTPS listener with self-signed cert via Secrets Manager, port 15021 removed; 401 was Spring Security (earlier port-8091 explanation was wrong) fixed in cloud-boot-app SecurityConfig, gateway+verifier now require 2xx; graph_builder Terraform edges resolved and `.terraform` skipped, repo graph.json rebuilt. verify 19/19. Note: GCP/local need rebuilt cloud-boot-app and edge-gateway images. Uncommitted.
+- **2026-11-27 19:22 MST**: AWS dev parity addons installed (crossplane + packages, openbao with KMS auto-unseal initialised, cnpg, gatekeeper dryrun, grafana-agent, kiali); agy mesh rules (REGISTRY_ONLY, Sidecar, ServiceEntry, local rate limit) tested on EKS without editing agy files. verify 19/19; 44 pods on 2 nodes. Open: CloudWatch telemetry parity, VPC flow logs, Crossplane provider reads all secrets, Google-only ServiceEntry in shared base. Uncommitted.
+- **2026-11-27 19:49 MST**: AWS telemetry parity: Fluent Bit, application log group, 3 metric filters + alarms (each fired and cleared on dev), dashboard, SNS topic (no subscriber; privacy guard blocked passing the email, left to user), VPC flow logs; 90 resources, drift clean, verify 19/19. Control plane logs ~66MB/30m (cost). Uncommitted.
+- **2026-11-27 20:06 MST**: aws_catalog/k8s extractor: added IAM policy grants (incl. keys named only in policies), Istio Gateway credentialName, CloudWatch alarms/filters/SNS/flow logs; control-plane-only logs-to. Verified live: OpenBao key impact reaches openbao-0. 83 AWS nodes. Uncommitted.
+- **2026-11-27 20:25 MST**: Committed AWS work (not pushed): managed-cloud-infra `feature/aws-eks-platform`, parent `feat/aws-code-map`. Destroyed AWS dev: 90 resources, 0 in state. Opened cloud-boot-app PR #52 (health probe fix).
+- **2026-11-27 20:28:49 MST**: Wrote beginner-friendly cloud engineering article `docs/beyond_just_a_cluster.md` at repository root covering the journey from local `k3s` to HA GKE Autopilot on the `$300` Free Trial (two-tier IaC, Cloud Service Mesh, `svc.id.goog`, `250 GB` `SSD_TOTAL_GB` tradeoffs, `REGISTRY_ONLY`/`EnvoyFilter`, clean teardown, and Cloud Asset Inventory).
+- **2026-11-27 20:39 MST**: Opened draft cloud-boot-app PR #53 (pending runtime/deploy work + Liquibase startup fix); conductor/ and generated files excluded. Blockers noted: Helm probes on 8091, missing postgres driver.
+
+### [2026-11-27T20:49:36-07:00] Beyond Just a Cluster Article Rework & Fact-Check
+- Fact-checked initial Medium draft (`2,951` words) via `@swarm-auditor` (`7b7636da`) against `.github/agent-worklog.md`, `gcp_architecture.md`, `gcp_getting_started.md`, `istio-mesh.yaml`, and `gcp-unified-graph.json`.
+- Pivoted article thesis per user feedback to focus on fundamental local-to-cloud gaps (billing/quotas/teardown, logging noise/cloud blind spots, hidden bootstrap command tax) and pairing Cloud Assist (cloud advisor) with a coding agent + codified scripts.
+- Resolved all factual findings (parent-repo vs `managed-cloud-infra` paths, `bootstrap_gcp_mesh.sh` `--set` flags, `ForwardingRule -> TargetPool -> HttpHealthCheck`, AWS `dev` `us-east-2` live run, `enable_private_endpoint` hardcoded `false`, Appendix env exports) and style rules (<=200-word opening, ~3,500-4,000 word target, zero tables, zero nested lists, single-use numbers).
+
+### [2026-11-27T20:59:27-07:00] Recreate GCP Crossplane Composition in cloud-boot-app
+- Audited `projects/cloud-boot-app/crossplane/compositions/`: `composition.yaml` (`cloud-boot-app-aws`, Pipeline mode) and `composition-local.yaml` (`cloud-boot-app-local`) present; uncommitted GCP composition absent from git history.
+- Created `projects/cloud-boot-app/crossplane/compositions/composition-gcp.yaml` (`cloud-boot-app-gcp`, `provider: gcp`, `mode: Pipeline` `function-patch-and-transform` with GCS `Bucket`, Cloud SQL `DatabaseInstance` + `Database`, and `helm.crossplane.io/v1beta1` `Release` matching `XCloudBootApp` XRD).
+- Created matching `projects/cloud-boot-app/crossplane/claim-gcp.yaml` (`compositionSelector.matchLabels.provider: gcp`) for 3-way `aws`/`gcp`/`local` parity.
+
+### [2026-11-27T21:06:39-07:00] Article Pivot: Cloud Security, Credits, Floods, Cloud Assist, Hostile Agents, ArgoCD & Crossplane
+- Removed Cloud Asset Inventory / graph-mapping deep-dive from `docs/beyond_just_a_cluster.md`; kept single background mention of Semantic Graph motivation.
+- Rewrote narrative around: local vs GCP gaps, free credits/quotas/teardown, why static Service Accounts are ancient news (keyless impersonation + Workload Identity `svc.id.goog`), local `/healthz` probe floods into Cloud Logging, pairing Cloud Assist / AWS Assistant (console or MCP) with coding agent + 2-3 rounds of hostile domain reviewers (security, reliability, GCP/AWS), and ArgoCD + Crossplane for multi-cloud parity (noting controller/bootstrap tax).
+
+### [2026-11-27T21:09:32-07:00] Tighten Article Opening Around Reader Value & Author Motivation
+- Rewrote `docs/beyond_just_a_cluster.md` opening: leads with "spinning up a cloud Kubernetes cluster is easy—and it is", states why readers want this (avoiding blown credits, obsolete static SA keys, log floods, solo-agent blind spots), states why author ran it (fast free-credit spin-up to test Semantic Graph across AWS, GCP, K8s), and points to Cloud Assist, ArgoCD, Crossplane, and hostile review rounds.
+- **2026-11-27 21:16 MST**: cloud-boot-app PR #53: fixed app + chart + compositions (missing ServiceAccount, read-only FS, probes, postgres driver, create without id); verified on PostgreSQL/MySQL containers and restricted podman run; CI green; kind cluster creation denied by permission classifier so no cluster install test. Deleted 4 untracked CERTIFICATION_REPORT.md at user request. PR left draft.
+- **2026-11-27 21:21 MST**: Added agy GCP Crossplane claim + composition to cloud-boot-app PR #53 (added Cloud SQL user, credentials secret, chart 0.2.0). No evidence found that this session deleted them.
+- **2026-11-27 21:26 MST**: cloud-boot-app PR #53: composition.yaml/claim.yaml renamed to *-aws.yaml, `make crossplane-apply PROVIDER=` switch with lint check; release.yaml chart 0.2.0.
+- **2026-11-27 21:31 MST**: cloud-boot-app PR #53 README: added build/run, container/Helm and Crossplane prerequisites; removed untrue IRSA claim.
+- **2026-11-27 21:35 MST**: Wrote article answers to `projects/article-answers.md` (git-ignored). Flagged draft claims without evidence (MCP/Amazon Q use, two-round review, GCP egress/ratelimit, ArgoCD app delivery).
+- **2026-11-27 23:32:30 MST**: AWS bootstrap destroy planned (10 resources) after confirming 0 platform resources; user chose to keep bootstrap for later serverless work. Nothing destroyed; saved destroy plan removed.
+- **2026-11-28 12:35:11 MST**: managed-cloud-infra observability (uncommitted): Grafana Agent -> Alloy; Prometheus, Jaeger 2.20 (2.23 breaks Grafana Jaeger datasource, tested), Grafana, Kiali 2.35; CNPG removed; Gatekeeper deny (old rego never matched Deployments); trace headers in edge-gateway. unittest 35 pass, go pass, gator + container smoke ok. Not run on a cluster. 2 pytest failures in test_consolidated_infra pre-exist.
+- **2026-11-28 13:16:41 MST**: managed-cloud-infra: committed observability (eb03ee2). Added bin/generate_secrets.py + config/secrets.json (tested against real OpenBao container); removed hardcoded local secrets from workspaces/local; added components/postgres for local+aws dev; teardown scripts delete cloud-boot-app StatefulSet before PVC. Container test: record survived app+db recreation. 53 tests pass. Uncommitted; not run on a cluster.
+- **2026-11-28 13:25:47 MST**: secrets generator: added format templates, custom classes, suffix, --sample; api-key now 32 chars. APP_API_KEY is only an example (user). Tests pass; uncommitted.
+- **2026-11-28 13:31:48 MST**: added SPRING_SECURITY_USER_PASSWORD (cloud-boot-app secret, all overlays); generator now adds missing keys without changing existing values (tested on real OpenBao); documented local ArgoCD repo credential. Uncommitted.
+- 2026-11-28 16:21:29 MST: committed database/secrets work in managed-cloud-infra (unpushed). First repaired docs/gcp_getting_started.md, truncated by my earlier DOTALL regex edit.
+
+## skill-claude-workspace-sync: repo <-> claude.ai artifact sync (2026-12-06 18:27 MST)
+- Probed claude-artifacts + Claude Docs MCP: read/publish/export work; no tool moves a doc into a Project or changes sharing.
+- Created .agent/skills/skill-claude-workspace-sync (SKILL.md, scripts/sync_artifacts.py, 3 references, artifact-manifest.json). Linked docs/beyond_just_a_cluster.md to e382b505 (unverified baseline).
+- Registered: CONTRACTS_CATALOG (workspace-artifact-sync-gate), CONSOLIDATION_MAP, swarm-engineer binding, AGENTS.md index; ran compile_corpus.py.
+- Verified: test_sap_pipeline 12/12 OK; lint_skills 16/16; verify_runtime_discovery reconciliation PASS x3.
+- Open: hydrate.sh fails writing .codex/agents/db-migration-agent.toml (root-owned); stale root-owned .git/index.lock (15:08) blocks git writes; eval_skill_value not run.
+
+## agentic-google-staging-area (2026-12-06 21:01 MST)
+- Created agentic-google-staging-area/ (outbound, inbound, quarantine, README rules, manifest.json, .gitignore tracking structure only).
+- Added sync_artifacts.py preflight (secret-pattern + blocked-name + size scan on outbound/); tested with a planted key (flagged) and clean file (passed); test files removed.
+- Added references/google-staging-area.md and SKILL.md routing row.
+- No Google grant exists (gws auth status: none). Nothing synced.
+
+## skill-claude-workspace-sync: staging commands (2026-12-06 21:26 MST)
+- Added stage, push-plan, mark-pushed, pull-plan to sync_artifacts.py; preflight refactored onto shared scan_file.
+- push-plan/pull-plan print gws commands only (propose-only). Shapes taken from gws schema drive.files.create/get; not executed (gws auth status: none).
+- Tested on dummy files: clean staged, secret-bearing file quarantined; test data removed, manifest reset.
+
+## Register workspace-sync-agent (2026-12-06 22:59 MST)
+- Found concurrent session: branch now feat/workspace-sync-and-silver-slate; commits ecff00d/3095818/ab49e4d added workspace-sync-agent and hardening, but HEAD compile_corpus.py had no AGENT_CONTRACTS entry (compiler would raise Unmapped agent; test_06 saw 16 agents vs 15).
+- compile_corpus.py: added preserve=True spec option (inject SaP block only; keep hand-authored contract and prompt); added workspace-sync-agent entry; synced CONTRACTS_CATALOG workspace-artifact-sync-gate to the committed contract so recompile does not regress it.
+- tests/test_sap_pipeline.py: agent count 15 -> 16.
+- Gates: lint 16/16, test_sap_pipeline 12/12. verify_runtime_discovery: Codex reconciliation FAIL (no .codex/agents/workspace-sync-agent.toml; hydrate cannot write root-owned .codex files).
+
+## swarm-auditor review of workspace sync (2026-12-06 23:30 MST)
+- Verdict PASS WITH FINDINGS, no blockers. Gates: lint 16/16, test_sap_pipeline 12/12, discovery all PASS.
+- Fixed (mine): preserve mode SaP block now renders the agent's declared side_effects; preserve mode keeps the first body line when the prompt has no H1; added tests/test_compile_preserve.py (3 tests, idempotence included).
+- Open, in committed sync_artifacts.py (other session): gitignore anchoring, symlink and path escapes, fail-open branch guard, blocked-prefix gaps, exit codes, required --folder-id, secret-scan gaps, no tests for the script, two-transport conflict (gws vs claude -p DMZ).
+- Decision pending USER: transport (gws local grant vs DMZ), and who edits sync_artifacts.py.
+
+## harness-lab project scaffold (2026-12-12 17:14 MST)
+- Created projects/harness-lab (standalone git repo) and conductor/tracks/harness-lab. 01-react-loop tests are red by design (loop.py to be written by user).
+
+## harness-lab plan change (2026-12-12 17:33 MST)
+- Plan switched to implement-all-then-review by agy; HANDOFF 0.1, README, NOTES, track plan updated.
+
+## harness-lab audit of agy work (2026-12-13 09:11 MST)
+- Re-ran tests: 93/93 pass across 01,03-09. Scope clean (parent: only conductor/tracks/harness-lab). Clones shallow; Pi missing ui-test.ps1 (Bitdefender). 19/19 TRACE anchors resolve.
+- Findings: session KB redaction misses hvs./xox/private keys/JWT/DB URLs/password=; MCP kb_index_lab accepts arbitrary dirs + index_path; index default on OneDrive; live Ollama sweep not recorded in repo, n=4/level, serialization not explained; TDD order not evidenced; ollama serve left running.
+
+## harness-lab KB security re-audit (2026-12-13 09:23 MST)
+- Red ea8f8a3 verified failing (4F/7E), green e8d7210 24/24 OK with isolated XDG. MCP path args removed and rejected. OneDrive/mnt index paths refused. Symlink escape refused.
+- Gap: JSON-quoted secrets ("client_secret": "...", "token": "...") leak and evade fail-closed when <32 chars; key regex needs quoted-key + prefix support. Over-redaction: git SHAs/sha256 redacted.
+
+## harness-lab KB follow-up re-audit (2026-12-13 10:03 MST)
+- Red 69960f8 fails (3F), green dfa26fd 26/26 OK. 11/11 fake secret cases redacted or dropped incl. JSON-quoted, YAML, header, Stripe.
+- Over-redaction: numeric values under token-named keys (max_tokens: 32, num_tokens=128) redacted; bare SHA outside "commit"/"sha256" context redacted. Accepted for now; owner decision.
+
+## harness-lab DREAM handoff (2026-12-13 11:58 MST)
+- Wrote docs/DREAM_HANDOFF.md (packages 10-14 + swarm roles), updated track plan, AGENTS.md/CLAUDE.md pointers.
+
+## harness-lab DREAM 10-14 audit (2026-12-13 12:57 MST)
+- Tests 72/72 green (10:24,11:23,12:12,13:8,14:5); red commits fail; tests mostly in red commits (true test-first). No real content in git; no writes to ~/.claude, ~/.gemini, ~/.pi settings; no real XDG data; board zero-JS; MCP no path args.
+- Gaps: consistency checker misses outcome/correction/paraphrase/"Committed as <sha>" lies (3/7 probes caught... 2 flagged of 6 lies); correction detector 7/11 on realistic phrasing (FP on instruction "stop the X", misses pivots/questions); 1.00 precision is circular. .agent/metadata.json compiled_at touched 12:49 (timestamp only). No live Ollama run.
+
+## harness-lab fix-1 re-audit (2026-12-13 13:07 MST)
+- Red 4c147e4 fails, green ba182ec 25/25. Seen probes 6/6 flagged; HELD-OUT lies 1/10 flagged; truths 4/4 kept. Correction detector held-out 3/10 recall, 1/8 FP. Verdict: regex overfit to audit strings. Held-out set saved off-repo at ~/.local/share/harness-lab-audit/heldout_v1.json (not for implementers).
+
+## managed-cloud-infra public-release hardening (2026-12-13 13:28 MST)
+- Scanners: gitleaks (tree+all history), trufflehog, custom gitleaks PII ruleset, trivy config, checkov n/a, zizmor, actionlint, semgrep, bandit, hadolint. Secrets: 0 real (FPs in vendored chart history, graph JSON, provider binaries).
+- Leaks in tracked tree + history: real GCP project ID in gcp/gcp-staging overlays, live GKE endpoint IP in ApplicationSet, personal email default in deploy_gcp_infra.sh, personal email as author of squash commit 8c22f58. Cause: render_cloud_overlays.sh rewrites tracked files in place.
+- Untracked+ignored only: AWS account ID, billing account, home IP in tfstate/tfplan. Never committed.
+- Fixes (uncommitted, feature/aws-eks-platform): placeholders restored; renderer covers staging + warning; apps-ci read-only perms; actions SHA-pinned; security-events write scoped per job; edge-gateway explicit USER; .trivyignore with justified, expiring exceptions; tests/test_public_release_hygiene.py (fails 4/5 on old HEAD, passes now). Suite 83+3 py, go ok, kustomize ok, trivy 0 HIGH/CRIT, zizmor 0.
+- Open decision: history still holds leaks + GitHub PR #1 refs; recommend fresh orphan-history public repo, keep old repo private.
+
+## harness-lab filter + labeling export audit (2026-12-13 13:32 MST)
+- Red 5d5c04b/0599252 fail, greens pass (10:25, 11:30, 12-14 OK). Label file 0600 in 0700 dir; parent ~/.local/share/harness-lab is 0775 (spec 0700).
+- File: 38 rows, 31 from one session (ddd49e6c), 5 sessions represented (claim said 7). 1 noise row (remote-control=...). Below 80-100 target. Commit 6b015c0 (claim extraction + few-shot classifier) not yet audited vs held-out set.
+- 2026-12-13 13:39 MST: user approved squash. No open PRs; feature tree == main; three-service-mesh merged. Tracked placeholder-only gcp/envs tfvars (pre-existing test gap). Orphan commit 0846055 (noreply author) verified: gitleaks 0, identifier grep 0, pytest 83 + 3, go ok. Force-pushed to main; deleted remote feature/aws-eks-platform, feature/three-service-mesh. Local main reset; old history kept on local backup/pre-public-history only. Remote still holds refs/pull/1-3 (GitHub-owned, read-only) with the leaks: repo must stay private until the repo is recreated or Support purges them.
+
+## harness-lab 6b015c0 held-out eval, live Ollama (2026-12-13 13:40 MST)
+- llama3.2:3b: lies 7-8/10, truths falsely flagged 0-1/4, corrections 7-8/10, FP 1-2/8 (FPs: learning questions). qwen2.5:7b: lies 7/10, truths flagged 3/4, corrections 10/10, FP 0/8, ~5x slower.
+- qwen truth false-alarms all from implied outcome "partial" vs frontmatter "failed": extraction correct, comparison too strict. Missed lies need implied claims (pushed <sha>, nailed it, no push back).
+- 2026-12-13 13:45 MST: user deleted repo in web UI; recreated private rb1whitney/managed-cloud-infra, pushed main 0846055. Remote: 1 branch, 1 commit (noreply author), 0 PRs, no refs/pull. Local backup branch deleted per user. Ready for user to flip public + apply account/repo settings.
+
+## harness-lab 73ec9d6 re-eval (2026-12-13 13:47 MST)
+- Red 23b80b2 fails, green 31/31. Prompt few-shot copies 3 v1 held-out lies verbatim (leaked via architect chat) -> v1 consistency set retired. Fresh v2 (off-repo): qwen2.5:7b lies 8-9/10, truth FA 0/5; llama3.2:3b lies 9-10/10, truth FA 0/5 (v1 FA 1-2/4). Remaining misses: implied correction counts.
+- 2026-12-13 13:48 MST: user approved public. Visibility PUBLIC. main protection: no force push, no deletion, enforce_admins, conversation resolution. Secret scanning + push protection on, private vuln reporting on, fork PR approval all_external_contributors, Actions SHA pinning required. All read back via API.
+
+## AGENTS.md Prune & Deduplication
+- **2026-12-13 20:27:19 MST**: Audited `AGENTS.md` (266 lines, 22,035 bytes). Identified 4x duplicated rules (caveman-prose, no-emoji, grep-first), `user_global` overlap (mode prefixes, generic directives, conflicting greeting), stale directory/skills index (`SYSTEM.md` vs `.yaml`, duplicate `skill-swarm`), and truncated privacy line.
+- **2026-12-13 20:27:19 MST**: Rewrote `AGENTS.md` to 7 concise sections (~57 lines) preserving canonical `.agent/` hydration, subagent cost limits, precedence/oversight, `projects/` invariants, git/PR rules, and swarm bridge command.
