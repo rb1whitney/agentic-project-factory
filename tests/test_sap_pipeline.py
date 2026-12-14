@@ -221,9 +221,9 @@ description: Test skill
                 f"Hierarchical separation violation: child contract {cdata['id']} surfaced in .agent/skills/",
             )
 
-        # Verify all 15 canonical agents have contract block + SaP sections + bind all 13 Core Parent skills
+        # Verify all 16 canonical agents have contract block + SaP sections + bind all 13 Core Parent skills
         agent_files = sorted(agents_dir.glob("*.yaml"))
-        self.assertEqual(len(agent_files), 15)
+        self.assertEqual(len(agent_files), 16)
         bound_skills = set()
         for af in agent_files:
             adata = yaml.safe_load(af.read_text(encoding="utf-8"))
