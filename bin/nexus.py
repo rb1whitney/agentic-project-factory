@@ -31,6 +31,7 @@ LOCAL_SKILL_SPOKES = [
     ".claude/skills",
     ".agents/skills",
     ".github/skills",
+    ".pi/skills",
 ]
 
 LOCAL_POLICY_SPOKES = [
@@ -117,9 +118,10 @@ def sync_global_harnesses(repo_root: Path, valid_skills: list[Path], verbose: bo
     global_claude_skills = home / ".claude" / "skills"
     global_agy_agents = home / ".gemini" / "config" / "agents"
     global_agy_skills = home / ".gemini" / "config" / "skills"
+    global_pi_skills = home / ".pi" / "agent" / "skills"
 
     cleanup_broken_links(
-        [global_claude_agents, global_claude_skills, global_agy_agents, global_agy_skills],
+        [global_claude_agents, global_claude_skills, global_agy_agents, global_agy_skills, global_pi_skills],
         verbose=verbose,
     )
 
@@ -127,7 +129,7 @@ def sync_global_harnesses(repo_root: Path, valid_skills: list[Path], verbose: bo
     expected_agent_mds = {p.name for p in (repo_root / CLAUDE_HYDRATED_AGENTS).glob("*.md")}
 
     # Prune stale repo-linked skills in global skill dirs
-    for g_skill_dir in (global_claude_skills, global_agy_skills):
+    for g_skill_dir in (global_claude_skills, global_agy_skills, global_pi_skills):
         if g_skill_dir.is_dir():
             for item in list(g_skill_dir.iterdir()):
                 if item.is_symlink():
@@ -150,11 +152,12 @@ def sync_global_harnesses(repo_root: Path, valid_skills: list[Path], verbose: bo
 
     g_counts = {"global_skills": 0, "global_agents": 0}
 
-    # Link valid skills into ~/.claude/skills and ~/.gemini/config/skills
+    # Link valid skills into ~/.claude/skills, ~/.gemini/config/skills, and ~/.pi/agent/skills
     for skill_dir in valid_skills:
         ok_c = create_symlink(skill_dir, global_claude_skills / skill_dir.name, use_absolute=True, verbose=verbose)
         ok_a = create_symlink(skill_dir, global_agy_skills / skill_dir.name, use_absolute=True, verbose=verbose)
-        if ok_c or ok_a:
+        ok_p = create_symlink(skill_dir, global_pi_skills / skill_dir.name, use_absolute=True, verbose=verbose)
+        if ok_c or ok_a or ok_p:
             g_counts["global_skills"] += 1
 
     # Link hydrated Claude agents (.claude/agents/*.md) -> ~/.claude/agents/*.md
