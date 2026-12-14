@@ -20,7 +20,8 @@ resources:
 - .agent/skills/skill-claude-workspace-sync/references/
 - .agent/skills/skill-claude-workspace-sync/scripts/
 side_effects:
-  filesystem: writes artifact-manifest.json, agentic-google-staging-area/manifest.json, and allowlisted repo docs on pull
+  filesystem: writes artifact-manifest.json, agentic-google-staging-area/manifest.json, and allowlisted
+    repo docs on pull
   network: claude.ai artifacts via MCP tools and Google Drive via confined claude -p DMZ
 source_parents:
 - skill-claude-workspace-sync
@@ -28,7 +29,8 @@ action_templates:
 - bin/rtk git branch --show-current
 - bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py preflight
 - bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status
-- bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote "{artifact_slug}={live_version}"
+- bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote
+  "{artifact_slug}={live_version}"
 bindings:
   skill-claude-workspace-sync:
     skill_dir: .agent/skills/skill-claude-workspace-sync

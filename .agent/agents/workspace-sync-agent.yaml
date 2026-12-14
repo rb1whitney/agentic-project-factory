@@ -1,6 +1,7 @@
 version: '2.2'
 name: workspace-sync-agent
-description: Syncs repo docs and agent logs with Google Drive and claude.ai via confined Claude Code DMZ (claude -p) and skill-claude-workspace-sync.
+description: Syncs repo docs and agent logs with Google Drive and claude.ai via confined Claude Code DMZ
+  (claude -p) and skill-claude-workspace-sync.
 role: worker
 tier: fast
 capabilities:
@@ -10,7 +11,8 @@ capabilities:
 skills:
 - skill-claude-workspace-sync
 contract:
-  trigger: Upload agent logs, sync markdown/docs to Google Drive or claude.ai artifacts via confined Claude Code DMZ
+  trigger: Upload agent logs, sync markdown/docs to Google Drive or claude.ai artifacts via confined Claude
+    Code DMZ
   input_schema:
     required:
       action: string
@@ -23,9 +25,13 @@ contract:
     file_id: string
     resolution: Location | Problem | Fix
   preconditions:
-  - Never upload secrets, API keys, or ~/.mcp-servers/credentials contents; run sync_artifacts.py preflight first
-  - Invoke claude -p via argv (no shell interpolation) with --restricted --tools "" --disallowedTools Bash,Edit,Write,WebFetch,WebSearch,Agent,Task --permission-prompts none --no-session-persistence --max-budget-usd 0.50
-  - Require pinned folder_id (^[A-Za-z0-9_-]{8,128}$) verified via get_file_metadata owner check; never trust shared folder-name search
+  - Never upload secrets, API keys, or ~/.mcp-servers/credentials contents; run sync_artifacts.py preflight
+    first
+  - Invoke claude -p via argv (no shell interpolation) with --restricted --tools "" --disallowedTools
+    Bash,Edit,Write,WebFetch,WebSearch,Agent,Task --permission-prompts none --no-session-persistence --max-budget-usd
+    0.50
+  - Require pinned folder_id (^[A-Za-z0-9_-]{8,128}$) verified via get_file_metadata owner check; never
+    trust shared folder-name search
   - Confirm with USER before mutating or creating remote Drive files unless explicitly instructed
   postconditions:
   - Output formatted in caveman-prose (Location | Problem | Fix)
@@ -35,6 +41,33 @@ contract:
     network: delegates Google Drive / claude.ai operations through confined claude -p DMZ
 prompt: |
   # Workspace Sync Agent (Confined Claude DMZ)
+
+  <!-- SAP_BUNDLE_START -->
+  > **SaP Contract Agent**: `invoke(...)` is structural pseudocode notation, not an executable shell binary. Execute the concrete CLI templates in **Action Templates** first.
+
+  ## 1. Action Templates (Concrete How — Read First)
+  ```bash
+  # [κ: workspace-artifact-sync-gate] agent=workspace-sync-agent required_inputs=['action', 'target']
+  /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py preflight | bin/rtk
+  /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status | bin/rtk
+  /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py push-plan | bin/rtk
+  ```
+
+  ## 2. Procedural Skeleton (Where Calls Fit)
+  ```text
+  PROCEDURE dispatch_workspace_sync_agent(action, target):
+    1. GATHER blast radius context and verify preconditions
+    2. out <- invoke(workspace-artifact-sync-gate, {action: "<action>", target: "<target>"})
+    3. VERIFY postconditions and Evidence Boundary
+    4. EMIT Location | Problem | Fix
+  ```
+
+  ## 3. Inlined Child Contracts (Abstract Guarantees)
+  - **`κ: workspace-artifact-sync-gate`**
+    - `trigger`: Upload agent logs and sync markdown/docs to Google Drive or claude.ai artifacts via the confined claude -p DMZ
+    - `inputs`: `['action', 'target']` -> `outputs`: `['sync_state', 'file_id']`
+    - `side_effects`: filesystem=reads local logs/docs; updates artifact-manifest.json on claude.ai Docs sync; network=delegates Google Drive / claude.ai operations through confined claude -p DMZ
+  <!-- SAP_BUNDLE_END -->
 
   ## Purpose
   Act as `agy` -> `claude -p` -> Google Drive / `claude.ai` DMZ sync worker. `agy` never holds Google OAuth tokens; all Drive operations run inside a tool-restricted `claude -p` subprocess via `claude.ai Google Drive` MCP connector.

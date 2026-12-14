@@ -78,6 +78,7 @@ CONSOLIDATION_MAP = {
     ],
     "skill-presentation-architect": [],
     "skill-factory-creator": [],
+    "skill-claude-workspace-sync": [],
 }
 
 

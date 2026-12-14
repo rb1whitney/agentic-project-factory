@@ -10,15 +10,16 @@ description: Sync repo markdown, tracks and docs with claude.ai artifacts (Docs,
 ## 1. Action Templates (Concrete How — Read First)
 ```bash
 # [κ: workspace-artifact-sync-gate] parent=skill-claude-workspace-sync required_inputs=['local_path', 'artifact_slug']
-git branch --show-current | bin/rtk
-/usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status | bin/rtk
-/usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote {artifact_slug}={live_version} | bin/rtk
+bin/rtk git branch --show-current
+bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py preflight
+bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status
+bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote "{artifact_slug}={live_version}"
 ```
 
 ## 2. Procedural Skeleton (Where Calls Fit)
 ```text
 PROCEDURE run_skill_claude_workspace_sync_workflow(local_path, artifact_slug):
-  1. PRE-CHECK: Active branch MUST NOT be master or main; USER confirms before any publish, pull or record
+  1. PRE-CHECK: Active branch MUST NOT be master or main (enforced by sync_artifacts.py); USER confirms before any publish, pull or record; Run sync_artifacts.py preflight before any Drive or artifact upload
   2. result <- invoke(workspace-artifact-sync-gate, {local_path: "<local_path>", artifact_slug: "<artifact_slug>"})
   3. POST-CHECK: Manifest records hash and artifact version only after a successful sync
   4. RETURN {Location, Problem, Fix, outputs: ['sync_state', 'next_step']}
@@ -29,9 +30,9 @@ PROCEDURE run_skill_claude_workspace_sync_workflow(local_path, artifact_slug):
   - `trigger`: Sync repo markdown with claude.ai artifacts and Claude Projects: classify drift, push or pull one artifact, record the result
   - `inputs`: required `['local_path', 'artifact_slug']`, optional `['live_version']`
   - `outputs`: `['sync_state', 'next_step']`
-  - `preconditions`: Active branch MUST NOT be master or main; USER confirms before any publish, pull or record
+  - `preconditions`: Active branch MUST NOT be master or main (enforced by sync_artifacts.py); USER confirms before any publish, pull or record; Run sync_artifacts.py preflight before any Drive or artifact upload
   - `postconditions`: Manifest records hash and artifact version only after a successful sync
-  - `side_effects`: filesystem=writes artifact-manifest.json and the linked local file on pull, network=claude.ai artifacts via MCP tools
+  - `side_effects`: filesystem=writes artifact-manifest.json, agentic-google-staging-area/manifest.json, and allowlisted repo docs on pull, network=claude.ai artifacts via MCP tools and Google Drive via confined claude -p DMZ
 <!-- SAP_BUNDLE_END -->
 
 ## Operating Protocol
