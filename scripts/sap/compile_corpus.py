@@ -507,6 +507,112 @@ CONTRACTS_CATALOG = [
             ".venv/bin/python -m unittest tests/test_sap_pipeline.py | bin/rtk",
         ],
     },
+    {
+        "id": "agent-comm-protocol",
+        "trigger": (
+            "Cross-harness file-per-message swarm communication board protocol for claude, agy, "
+            "and pi via comm.py init post read index wait roster bridge-ack with O_EXCL sequence "
+            "claiming, loop-guard origin id .bridged deduplication, and 30_swarm_logic.toml rules"
+        ),
+        "input_schema": {
+            "required": {"topic": "string", "agent_name": "string"},
+            "optional": {
+                "recipient": "string",
+                "message_type": "string",
+                "since_seq": "integer",
+                "body_file": "path",
+                "bridge_target": "string",
+                "message_id": "string",
+                "index_out": "path",
+                "roster_state": "string",
+            },
+        },
+        "output_schema": {
+            "message_path": "path",
+            "seq": "integer",
+            "board_status": "string",
+        },
+        "preconditions": [
+            "Python >=3.11 available; topic initialized or creatable under .agent/comm/"
+        ],
+        "postconditions": [
+            "Message written atomically via temp file and os.replace under .agent/comm/<topic>/; "
+            "no direct unmediated board writes; .agent/comm/** remains gitignored"
+        ],
+        "resources": [
+            ".agent/skills/skill-agent-comm/references/protocol.md",
+            ".agent/skills/skill-agent-comm/references/agy-hooks.md",
+            ".agent/skills/skill-agent-comm/references/pi-usage.md",
+            ".agent/skills/skill-agent-comm/schema/message.schema.json",
+            ".agent/skills/skill-agent-comm/scripts/comm.py",
+        ],
+        "side_effects": {
+            "filesystem": "writes gitignored board state under .agent/comm/",
+            "network": "none",
+        },
+        "source_parents": ["skill-agent-comm"],
+        "action_templates": [
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py init --topic {topic} | bin/rtk",
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py post --topic {topic} --from {agent_name} --to {recipient} --type {message_type} --body-file {body_file} | bin/rtk",  # noqa: E501
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py read --topic {topic} --to {agent_name} --since {since_seq} | bin/rtk",  # noqa: E501
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py index --topic {topic} --out {index_out} | bin/rtk",
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py wait --topic {topic} --to {agent_name} --interval 2 --timeout 60 | bin/rtk",  # noqa: E501
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py roster --topic {topic} --name {agent_name} --state {roster_state} | bin/rtk",  # noqa: E501
+            "python3 .agent/skills/skill-agent-comm/scripts/comm.py bridge-ack --topic {topic} --target {bridge_target} --id {message_id} --check",  # noqa: E501
+            "python3 -m unittest discover -s .agent/skills/skill-agent-comm/tests -p 'test_*.py' | bin/rtk",
+        ],
+    },
+    {
+        "id": "global-swarm-coordination",
+        "trigger": (
+            "Cross-harness global swarm lead join status stop coordination for claude, agy, "
+            "and pi via comm.py lead claim release show, roster role lead member peer, "
+            "wait cursor heartbeat, shutdown broadcast, authority limits, and pi_worker.sh"
+        ),
+        "input_schema": {
+            "required": {"topic": "string", "agent_name": "string"},
+            "optional": {
+                "member_name": "string",
+                "role": "string",
+                "state": "string",
+                "cursor_path": "path",
+                "stale_after": "integer",
+            },
+        },
+        "output_schema": {
+            "lead_holder": "string",
+            "roster_state": "string",
+            "loop_status": "string",
+        },
+        "preconditions": [
+            "Python >=3.11 available; skill-agent-comm installed; human fixed member scope at join"
+        ],
+        "postconditions": [
+            "Single lead holds <topic>/.lead; members act only on lead-authored messages; "
+            "privileged actions escalate to human via blocker; no approval-skipping flags used"
+        ],
+        "resources": [
+            ".agent/skills/skill-global-swarm/references/lead-join-flow.md",
+            ".agent/skills/skill-global-swarm/references/pi-worker.md",
+            ".agent/skills/skill-global-swarm/scripts/pi_worker.sh",
+            ".agent/skills/skill-agent-comm/SKILL.md",
+            ".agent/skills/skill-agent-comm/references/protocol.md",
+        ],
+        "side_effects": {
+            "filesystem": "writes gitignored board state (.lead, roster, cursor) under .agent/comm/",
+            "network": "none",
+        },
+        "source_parents": ["skill-global-swarm"],
+        "action_templates": [
+            "python3 -B .agent/skills/skill-agent-comm/scripts/comm.py lead claim --topic {topic} --name {agent_name} | bin/rtk",  # noqa: E501
+            "python3 -B .agent/skills/skill-agent-comm/scripts/comm.py lead show --topic {topic} | bin/rtk",
+            "python3 -B .agent/skills/skill-agent-comm/scripts/comm.py lead release --topic {topic} --name {agent_name} | bin/rtk",  # noqa: E501
+            "python3 -B .agent/skills/skill-agent-comm/scripts/comm.py roster --topic {topic} --name {agent_name} --state {state} --role {role} | bin/rtk",  # noqa: E501
+            "python3 -B .agent/skills/skill-agent-comm/scripts/comm.py wait --topic {topic} --to {agent_name} --cursor {cursor_path} --heartbeat {agent_name} --timeout 1800",  # noqa: E501
+            "bash -n .agent/skills/skill-global-swarm/scripts/pi_worker.sh | bin/rtk",
+            "python3 -B -m unittest discover -s .agent/skills/skill-agent-comm/tests -p 'test_*.py' | bin/rtk",
+        ],
+    },
 ]
 
 # Clean 15 Canonical Agents -> Bound exclusively to the 13 Core Parent Skills (0 orphan skills!)
@@ -713,7 +819,13 @@ AGENT_CONTRACTS = {
     },
     "swarm-supervisor": {
         "contract_id": "conductor-swarm-orchestration",
-        "skills": ["skill-conductor", "skill-factory-compiler", "skill-github"],
+        "skills": [
+            "skill-conductor",
+            "skill-factory-compiler",
+            "skill-github",
+            "skill-agent-comm",
+            "skill-global-swarm",
+        ],
         "trigger": (
             "Multi-agent swarm lifecycle orchestration, track gating, hydration verification, "
             "and final authenticated PR push sequence"

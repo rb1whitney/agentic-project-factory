@@ -80,16 +80,34 @@ def hydrate_settings(harness, dest):
     print(f"Hydrated {harness} settings: {dest}")
 
 
+SKILL_ALIASES = {
+    "global-swarm": "skill-global-swarm",
+}
+
+
 def hydrate_skills(skill_dir):
     skill_dir.mkdir(parents=True, exist_ok=True)
-    sources = {d.name for d in SKILLS_DIR.iterdir() if d.is_dir() and (d / "SKILL.md").exists()}
+    sources = set()
+    for d in SKILLS_DIR.iterdir():
+        if d.is_symlink():
+            print(f"Error: symlinked entry '{d}' is not allowed inside canonical '{SKILLS_DIR}'", file=sys.stderr)
+            sys.exit(1)
+        if d.is_dir() and (d / "SKILL.md").exists():
+            sources.add(d.name)
+    for alias in SKILL_ALIASES:
+        if Path(alias).name != alias or alias in (".", "..") or "/" in alias or "\\" in alias:
+            print(f"Error: invalid SKILL_ALIASES key '{alias}'", file=sys.stderr)
+            sys.exit(1)
+    aliases = {alias: target for alias, target in SKILL_ALIASES.items() if target in sources}
+    expected = {name: name for name in sources}
+    expected.update(aliases)
     for existing in skill_dir.iterdir():
-        if existing.is_symlink() and existing.name not in sources:
+        if existing.is_symlink() and existing.name not in expected:
             print(f"Pruning stale skill link: {existing}")
             existing.unlink()
-    for name in sorted(sources):
+    for name, target in sorted(expected.items()):
         link = skill_dir / name
-        rel = os.path.relpath(SKILLS_DIR / name, skill_dir)
+        rel = os.path.relpath(SKILLS_DIR / target, skill_dir)
         if link.is_symlink() and os.readlink(link) == rel:
             continue
         if link.is_symlink():
@@ -98,6 +116,11 @@ def hydrate_skills(skill_dir):
             print(f"Error: {link} exists and is not a symlink", file=sys.stderr)
             sys.exit(1)
         link.symlink_to(rel)
+
+
+def hydrate_pi():
+    hydrate_skills(Path(".pi/skills"))
+    print("Hydrated pi skills -> .pi/skills")
 
 
 def load_map():
@@ -565,11 +588,11 @@ def main():
     if target == "models":
         sys.exit(1 if check_models(load_map(), write="--write" in sys.argv) else 0)
 
-    valid_targets = ["claude", "antigravity", "codex", "all"]
+    valid_targets = ["claude", "antigravity", "codex", "pi", "all"]
     if target not in valid_targets:
         print(
             "Usage: python3 scripts/hydrate.py "
-            "[claude | antigravity | codex | all | models [--write]] [--provider=native|openrouter]",
+            "[claude | antigravity | codex | pi | all | models [--write]] [--provider=native|openrouter]",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -589,6 +612,8 @@ def main():
         hydrate_antigravity(agents, map_data, provider=provider)
     if target in ["codex", "all"]:
         hydrate_codex(agents, map_data, provider=provider)
+    if target in ["pi", "all"]:
+        hydrate_pi()
 
 
 if __name__ == "__main__":

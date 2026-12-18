@@ -253,3 +253,8 @@ bin/kubectl
 # Generated Codex harness projections (scripts/hydrate.py codex); provider-specific
 .codex/agents/*.toml
 .cache/
+
+# Cross-harness swarm communication board runtime state (skill-agent-comm)
+.agent/comm/**
+.pi/
+agent_comm_hub.md

@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-12-07T05:27:23.212020+00:00",
+  "compiled_at": "2026-12-18T16:36:11.197538+00:00",
   "standard_locations": {
     "agents": ".agent/agents",
     "skills": ".agent/skills",
@@ -105,6 +105,15 @@
   ],
   "skills": [
     {
+      "name": "skill-agent-comm",
+      "description": "Cross-harness file-per-message swarm communication board shared by claude, agy, and pi via comm.py. Use when initializing a board topic, posting or reading messages, updating agent roster state, polling for incoming messages, generating a board index, or bridging messages across native /swarm boards with loop-guard protection.",
+      "path": ".agent/skills/skill-agent-comm",
+      "references_count": 3,
+      "invoked_contracts": [
+        "agent-comm-protocol"
+      ]
+    },
+    {
       "name": "skill-always-on-memory",
       "description": "Persistent SQLite-based cognitive layer for cross-session interaction logging and insight distillation.",
       "path": ".agent/skills/skill-always-on-memory",
@@ -195,6 +204,15 @@
       ]
     },
     {
+      "name": "skill-global-swarm",
+      "description": "Cross-harness global swarm coordinator and receive-mode workflow for claude, agy, and pi built on skill-agent-comm. Use when running /global-swarm lead, /global-swarm join (receive mode), /global-swarm status, or /global-swarm stop, claiming or releasing topic leadership, enforcing member authority limits, or running the pi headless worker loop.",
+      "path": ".agent/skills/skill-global-swarm",
+      "references_count": 2,
+      "invoked_contracts": [
+        "global-swarm-coordination"
+      ]
+    },
+    {
       "name": "skill-graphify",
       "description": "Lifecycle manager, knowledge graph generator, and topological dependency visualizer using Graphify (Graphify-Labs/graphify). Supports local AST extraction, LLM semantic inference, interactive D3/Mermaid callflows, and global multi-repo graph linking.",
       "path": ".agent/skills/skill-graphify",
@@ -250,6 +268,16 @@
     }
   ],
   "contracts": [
+    {
+      "id": "agent-comm-protocol",
+      "trigger": "Cross-harness file-per-message swarm communication board protocol for claude, agy, and pi via comm.py init post read index wait roster bridge-ack with O_EXCL sequence claiming, loop-guard origin id .bridged deduplication, and 30_swarm_logic.toml rules",
+      "source_parents": [
+        "skill-agent-comm"
+      ],
+      "tier": "auto_promote",
+      "promotion_score": 0.982,
+      "path": ".agent/contracts/agent-comm-protocol.yaml"
+    },
     {
       "id": "ast-blast-radius-gate",
       "trigger": "Extract AST symbol map, call/import graph, git forensics hotspots, and PPR blast-radius context for source code directory",
@@ -329,6 +357,16 @@
       "tier": "auto_promote",
       "promotion_score": 1.0,
       "path": ".agent/contracts/github-pr-ci-governance.yaml"
+    },
+    {
+      "id": "global-swarm-coordination",
+      "trigger": "Cross-harness global swarm lead join status stop coordination for claude, agy, and pi via comm.py lead claim release show, roster role lead member peer, wait cursor heartbeat, shutdown broadcast, authority limits, and pi_worker.sh",
+      "source_parents": [
+        "skill-global-swarm"
+      ],
+      "tier": "auto_promote",
+      "promotion_score": 0.9651,
+      "path": ".agent/contracts/global-swarm-coordination.yaml"
     },
     {
       "id": "iac-infra-provisioning",

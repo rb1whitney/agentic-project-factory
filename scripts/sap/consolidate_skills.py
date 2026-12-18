@@ -78,6 +78,8 @@ CONSOLIDATION_MAP = {
     ],
     "skill-presentation-architect": [],
     "skill-factory-creator": [],
+    "skill-agent-comm": [],
+    "skill-global-swarm": [],
 }
 
 

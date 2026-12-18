@@ -1,0 +1,61 @@
+id: agent-comm-protocol
+trigger: Cross-harness file-per-message swarm communication board protocol for claude, agy, and pi via
+  comm.py init post read index wait roster bridge-ack with O_EXCL sequence claiming, loop-guard origin
+  id .bridged deduplication, and 30_swarm_logic.toml rules
+input_schema:
+  required:
+    topic: string
+    agent_name: string
+  optional:
+    recipient: string
+    message_type: string
+    since_seq: integer
+    body_file: path
+    bridge_target: string
+    message_id: string
+    index_out: path
+    roster_state: string
+output_schema:
+  message_path: path
+  seq: integer
+  board_status: string
+preconditions:
+- Python >=3.11 available; topic initialized or creatable under .agent/comm/
+postconditions:
+- Message written atomically via temp file and os.replace under .agent/comm/<topic>/; no direct unmediated
+  board writes; .agent/comm/** remains gitignored
+resources:
+- .agent/skills/skill-agent-comm/references/protocol.md
+- .agent/skills/skill-agent-comm/references/agy-hooks.md
+- .agent/skills/skill-agent-comm/references/pi-usage.md
+- .agent/skills/skill-agent-comm/schema/message.schema.json
+- .agent/skills/skill-agent-comm/scripts/comm.py
+side_effects:
+  filesystem: writes gitignored board state under .agent/comm/
+  network: none
+source_parents:
+- skill-agent-comm
+action_templates:
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py init --topic {topic} | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py post --topic {topic} --from {agent_name} --to
+  {recipient} --type {message_type} --body-file {body_file} | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py read --topic {topic} --to {agent_name} --since
+  {since_seq} | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py index --topic {topic} --out {index_out} | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py wait --topic {topic} --to {agent_name} --interval
+  2 --timeout 60 | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py roster --topic {topic} --name {agent_name} --state
+  {roster_state} | bin/rtk
+- python3 .agent/skills/skill-agent-comm/scripts/comm.py bridge-ack --topic {topic} --target {bridge_target}
+  --id {message_id} --check
+- python3 -m unittest discover -s .agent/skills/skill-agent-comm/tests -p 'test_*.py' | bin/rtk
+bindings:
+  skill-agent-comm:
+    skill_dir: .agent/skills/skill-agent-comm
+verifier_stats:
+  coverage: 0.94
+  binding: 1.0
+  replacement: 1.0
+  risk: 0.0
+  promotion_score: 0.982
+  tier: auto_promote
