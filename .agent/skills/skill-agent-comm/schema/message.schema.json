@@ -70,6 +70,11 @@
         "null"
       ],
       "pattern": "^[0-9]{3,}-[a-z][a-z0-9_-]{0,31}$"
+    },
+    "sig": {
+      "type": "string",
+      "pattern": "^hmac-sha256:[0-9a-f]{64}$",
+      "description": "Optional HMAC-SHA256 over canonical JSON of the required fields plus body, keyed by the board key."
     }
   },
   "$defs": {

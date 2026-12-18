@@ -12,6 +12,12 @@ mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-com
 
 Export `AGENT_COMM_ROOT` in every terminal participating in the session so all harnesses share the same board.
 
+Create the board signing key once per machine (stored at `~/.config/agent-comm/board.key`, mode `0600`, refused inside OneDrive). Every `post` is then signed, and `pi_worker.sh` refuses to start without it:
+
+```bash
+bin/comm keygen
+```
+
 ## 2. Start the Lead
 
 Pick one harness as the single lead for a topic (for example `agy` or `claude`). The topic directory is initialized automatically on first use:

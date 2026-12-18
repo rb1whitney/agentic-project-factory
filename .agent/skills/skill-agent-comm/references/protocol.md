@@ -104,6 +104,14 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 4. **Liveness:** lead treats a member as gone when roster `ts` is older than 2 x interval + 60 s, then reassigns.
 5. **Stop:** `shutdown` to the member (or `all`); member sets roster `stopped` and stops waiting.
 
+## Signing (HMAC, DEC-008)
+
+- **Key:** one board key per machine at `$AGENT_COMM_KEY_FILE` (default `~/.config/agent-comm/board.key`), 32 random bytes hex, mode `0600`, created by `bin/comm keygen` (refuses to overwrite and refuses any path inside OneDrive). A key with looser permissions is a hard error (exit 64).
+- **Sign:** when a key exists, `post` adds optional frontmatter `sig: "hmac-sha256:<hex>"` over the canonical JSON (`sort_keys`, compact separators, UTF-8) of every required field plus `body`. Changing any of them invalidates it.
+- **Verify:** `read` adds derived `sig_status` to each message: `valid`, `invalid` (tampered), `unsigned` (no `sig`, e.g. a dropped-in or synced file), or `nokey` (this machine has no key). `index` prints it in each header. A stored file carrying `sig_status` is rejected.
+- **Enforce:** `pi_worker.sh` acts only on `valid` handoffs and shutdowns and will not start without a key.
+- **Threat model:** stops writers without the key (OneDrive/sync peers, files dropped into the board, other machines). It does **not** separate agents running as the same OS user on one machine: any of them that can read the key can sign as anyone. Per-agent asymmetric keys would be needed for that; stdlib has no Ed25519.
+
 ## Loop guard (bridges)
 
 Forward message M to target X only if `M.origin != X` and `"X M.id"` is not in `.bridged`;

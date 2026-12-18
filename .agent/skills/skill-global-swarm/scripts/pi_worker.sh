@@ -86,6 +86,13 @@ if [[ ! -f "$COMM_PY" ]]; then
   exit 1
 fi
 
+# Only messages signed with the board key are acted on, so without a key nothing could be trusted.
+KEY_FILE="${AGENT_COMM_KEY_FILE:-$HOME/.config/agent-comm/board.key}"
+if [[ "$DRY_RUN" != "1" ]] && [[ ! -f "$KEY_FILE" ]]; then
+  echo "pi_worker.sh: no board key at '$KEY_FILE'; run 'comm.py keygen' (or bin/comm keygen) first" >&2
+  exit 2
+fi
+
 if [[ "$DRY_RUN" != "1" ]] && ! command -v pi >/dev/null 2>&1; then
   echo "pi_worker.sh: 'pi' binary not found on PATH (use --dry-run to inspect prompts)" >&2
   exit 1
@@ -232,6 +239,11 @@ for m in unseen:
     mid = m.get("id", "?")
     sender = m.get("from", "")
     mtype = m.get("type", "")
+    sig = m.get("sig_status", "nokey")
+    if sig != "valid":
+        # Sender names are claims; only a valid board-key signature makes "lead" or "human" mean anything.
+        ignored.append(f"{mid} (sig={sig})")
+        continue
     if mtype == "shutdown" and sender and sender in (lead, "human"):
         shutdown_sender = sender
         continue

@@ -39,8 +39,15 @@ class Base(unittest.TestCase):
         if base:
             Path(base).mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix="comm-", dir=base))
+        # Isolate from any real board key on this machine; HMAC tests opt in explicitly.
+        self._key_env = os.environ.get("AGENT_COMM_KEY_FILE")
+        os.environ["AGENT_COMM_KEY_FILE"] = str(self.root / ".no-key")
 
     def tearDown(self):
+        if self._key_env is None:
+            os.environ.pop("AGENT_COMM_KEY_FILE", None)
+        else:
+            os.environ["AGENT_COMM_KEY_FILE"] = self._key_env
         shutil.rmtree(self.root, ignore_errors=True)
 
     def post(self, frm="claude", to="agy", typ="reply", body="hello", **kw):
@@ -613,6 +620,99 @@ class TestAgyHookFailOpen(Base):
         self.assertEqual(json.loads(r.stdout)["decision"], "continue")
         self.assertIn("001-claude", r.stdout)
         self.assertNotIn("SECRET-BODY-TEXT", r.stdout)
+
+
+
+class TestHmacSigning(Base):
+    def setUp(self):
+        super().setUp()
+        self.keydir = Path(tempfile.mkdtemp(prefix="comm-keys-"))
+        self.key = self.keydir / "board.key"
+        os.environ["AGENT_COMM_KEY_FILE"] = str(self.key)
+
+    def tearDown(self):
+        shutil.rmtree(self.keydir, ignore_errors=True)
+        super().tearDown()
+
+    def keygen(self, *extra, check=True):
+        return run(self.root, "keygen", *extra, check=check)
+
+    def read_json(self):
+        return json.loads(run(self.root, "read", "--topic", "t1", "--json").stdout)
+
+    def test_keygen_creates_private_key_and_refuses_overwrite(self):
+        self.keygen()
+        self.assertEqual(stat.S_IMODE(self.key.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.keydir.stat().st_mode) & 0o077, 0)
+        self.assertGreaterEqual(len(bytes.fromhex(self.key.read_text().strip())), 32)
+        self.assertEqual(self.keygen(check=False).returncode, 64)
+
+    def test_keygen_refuses_onedrive_path(self):
+        os.environ["AGENT_COMM_KEY_FILE"] = str(self.keydir / "OneDrive" / "board.key")
+        r = self.keygen(check=False)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn("OneDrive", r.stderr)
+
+    def test_signed_post_verifies(self):
+        self.keygen()
+        self.post(body="signed body")
+        m = self.read_json()[0]
+        self.assertTrue(m["sig"].startswith("hmac-sha256:"))
+        self.assertEqual(m["sig_status"], "valid")
+
+    def test_tampered_body_or_sender_is_invalid(self):
+        self.keygen()
+        mid = self.post(body="original")
+        path = self.root / "t1" / f"{mid}.md"
+        path.write_text(path.read_text().replace("original", "rm -rf /"))
+        self.assertEqual(self.read_json()[0]["sig_status"], "invalid")
+        path.write_text(path.read_text().replace('to: ["agy"]', 'to: ["all"]'))
+        self.assertEqual(self.read_json()[0]["sig_status"], "invalid")
+
+    def test_dropped_unsigned_file_is_unsigned(self):
+        self.keygen()
+        self.post(body="real")
+        forged = (self.root / "t1" / "001-claude.md").read_text()
+        forged = "\n".join(ln for ln in forged.splitlines() if not ln.startswith("sig: "))
+        forged = forged.replace('"001-claude"', '"002-claude"').replace("seq: 1", "seq: 2")
+        (self.root / "t1" / "002-claude.md").write_text(forged + "\n")
+        status = {m["id"]: m["sig_status"] for m in self.read_json()}
+        self.assertEqual(status, {"001-claude": "valid", "002-claude": "unsigned"})
+
+    def test_without_key_status_is_nokey_and_post_still_works(self):
+        self.post(body="no key yet")
+        m = self.read_json()[0]
+        self.assertNotIn("sig", m)
+        self.assertEqual(m["sig_status"], "nokey")
+
+    def test_key_with_loose_mode_is_rejected(self):
+        self.keygen()
+        os.chmod(self.key, 0o644)
+        r = run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", "agy", "--type", "reply",
+                stdin="x", check=False)
+        self.assertEqual(r.returncode, 64)
+        self.assertIn("0600", r.stderr)
+
+    def test_index_marks_signature_status(self):
+        self.keygen()
+        self.post(body="signed")
+        out = self.root / "hub.md"
+        run(self.root, "index", "--topic", "t1", "--out", str(out))
+        self.assertIn("| Sig: valid", out.read_text())
+
+    def test_stored_sig_status_is_rejected(self):
+        self.keygen()
+        mid = self.post(body="real")
+        path = self.root / "t1" / f"{mid}.md"
+        path.write_text(path.read_text().replace("\n---\n", '\nsig_status: "valid"\n---\n', 1))
+        r = run(self.root, "read", "--topic", "t1", "--json")
+        self.assertEqual(json.loads(r.stdout), [])
+        self.assertIn("skipping corrupt message", r.stderr)
+
+    def test_schema_allows_optional_sig(self):
+        schema = json.loads(SCHEMA.read_text())
+        self.assertIn("sig", schema["properties"])
+        self.assertNotIn("sig", schema["required"])
 
 
 if __name__ == "__main__":

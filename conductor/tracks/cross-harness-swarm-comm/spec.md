@@ -17,6 +17,7 @@ Deliver a single-source, hook-independent, file-per-message communication bus (`
 | **DEC-005** | 2026-12-18 | Committed v1 + v1.1 cross-harness swarm slice in `221ac7c` on `feat/temporal-factory-orchestrator` (24 files, 0 deletions, not pushed; `hydrate_global_prompt` kept separate and uncommitted). |
 | **DEC-006** | 2026-12-18 | Security (`#79`) and usability (`#78`) hardening pass (no commits yet): `0700`/`0600` permissions + OneDrive warning; finite `--stale-after > 0` and `--interval >= 0.1`; lock-serialized `lead`, `roster`, cursor, and `bridge-ack` writes; bounded binary stdin read (`MAX_BODY + 1`), randomized temp files, `\A...\Z` regex anchors, `--archive` injection check, corrupt `.md` resilience, `to`/`owned` caps; `bin/comm` wrapper, auto-`init`, bare `--cursor <name>` resolution, `status`, `read --full`, auto-`INDEX.md` on `post` + `AGENT_COMM_INDEX`, enriched `--help`; `pi_worker.sh` `AGENT_COMM_ROOT` support, `handoff`-only execution, stdin/temp-file `MSGS_JSON`, post-processing cursor advance, nonce body framing, read-only stdout auto-reply, failure isolation, and `human` shutdown attribution; standalone `scripts/agy_hook.py`; `hydrate_skills` symlink/alias traversal guard; 1-page `references/quickstart.md` and doc sync. |
 | **DEC-007** | 2026-12-18 | Post-merge Claude review of PR #64 (agy out of quota): `lead claim --stale-after` treats missing/malformed/naive holder ts as stale instead of crashing; `index` blockquotes bodies so a body cannot forge a `### [id]` header; `agy_hook.py` fails open on board or input errors; `pi_worker.sh` refuses OneDrive board roots outside `--dry-run` and reports handoffs dropped by shutdown; `hydrate.sh global-prompt` committed with `--check`, atomic writes, idempotent no-op, and a fresh timestamped backup for every unmanaged file. |
+| **DEC-008** | 2026-12-18 | HMAC-SHA256 board signing: `bin/comm keygen` (0600, outside OneDrive), optional `sig` frontmatter on every `post`, derived `sig_status` (`valid`/`invalid`/`unsigned`/`nokey`) on `read` and in `index`; `pi_worker.sh` requires a key and acts only on `valid` handoffs/shutdowns. Same-user agents share the key (documented limit). |
 
 ## 3. Empirical WSL drvfs Atomicity Test
 
@@ -53,7 +54,7 @@ All checks must pass with zero skipped gates:
 | :--- | :--- | :--- |
 | File-per-message `comm.py` (stdlib) | Zero external deps; works across Claude, `agy`, `pi`; crash-resilient; auditable; `O_EXCL` atomic sequence claims; survives restarts via `--cursor`. | Polling latency (~2s) vs native in-process IPC; requires `0700` local ext4 (OneDrive sync breaks xattrs and leaks plaintext). |
 | Separate harness (`comm.py`) vs native `agy` `/swarm` | True harness independence (different prompts, hooks, permission gates — caught `MSG-013` cursor bug, `pi_worker.sh` default `bash`, and `claude mcp serve` bypass). | Higher setup friction than native `agy` `/swarm` (which can already mix Gemini and Claude models directly on an internal board). |
-| Unsigned `from == .lead` (v1/v1.1) | Simple, zero key management for local single-user `0700` ext4 boards. | Any writer with access to `<root>` can spoof `lead` or `human`; unsafe on OneDrive/shared folders or with unrestricted `bash` tools. |
+| HMAC board key (`DEC-008`; replaces unsigned `from == .lead`) | Stdlib only; forged, dropped-in or synced files show `unsigned`/`invalid` and `pi_worker.sh` ignores them. | One shared key per machine: agents running as the same OS user can still sign as each other; key must be created (`bin/comm keygen`) and kept out of OneDrive. |
 | `pi_worker.sh` read-only default + stdout auto-reply | Safe out of the box (no `bash`/`write` without explicit `--tools`); still returns `type: done` replies automatically. | Stateless per handoff; stdout capped at 59 KB; edits/tests require explicit `--tools` opt-in. |
 | `agy` reactive `run_command` watcher vs Claude `Monitor` | Zero tokens burned while waiting; works without native `agy` file-watch hooks. | Requires re-arming after exit `0`/`2` (`agy`) or 30-min TTL (`Claude`); dropping watcher leaves peers unheard. |
 
@@ -67,7 +68,7 @@ All checks must pass with zero skipped gates:
 ## Next Steps (Post-PR)
 
 1. Move repo or `AGENT_COMM_ROOT` off OneDrive to local WSL ext4 (`~/.cache/agent-comm`, `0700`) permanently.
-2. Add HMAC-SHA256 sender/lead signing (key stored **outside** repo/OneDrive) before enabling non-`read` tools or synced boards.
+2. **Done (`DEC-008`):** HMAC-SHA256 board signing. Remaining: per-agent asymmetric keys if agents must be separated from each other, before enabling non-`read` tools or synced boards.
 3. Implement capabilities v1.2 (self-reported fields as unverified routing hints only; `quota_pct` in heartbeat; permissions like `can_commit` in human-owned policy).
 4. Add `bin/comm board` 4-pane `curses` TUI (mirroring `agy`'s `/swarm board` across Claude, `agy`, and `pi`) and optional `plugin.json` cross-repo wrappers.
 5. Add optional read-only `claude_worker.sh` (Claude's own permission prompts stay on; tool scope narrowed by allowlist, never by disabling approval) and track the Claude-side swarm mod (`015-claude`/`016-agy`).

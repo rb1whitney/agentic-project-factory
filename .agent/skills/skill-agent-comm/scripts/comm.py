@@ -5,10 +5,13 @@ Sole reader/writer of the board. Stdlib only so every harness runs identical
 code. Spec: ../references/protocol.md. Schema: ../schema/message.schema.json.
 """
 import argparse
+import hashlib
+import hmac
 import json
 import math
 import os
 import re
+import secrets
 import sys
 import tempfile
 import time
@@ -32,11 +35,17 @@ NAME_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,31}\Z")
 TOPIC_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
 ID_RE = re.compile(r"\A[0-9]{3,}-[a-z][a-z0-9_-]{0,31}\Z")
 MSG_GLOB = "[0-9]*.md"
+OPTIONAL = ("sig",)
+DERIVED = ("sig_status",)  # added by read, never stored
+SIG_PREFIX = "hmac-sha256:"
+SIG_RE = re.compile(r"\Ahmac-sha256:[0-9a-f]{64}\Z")
+DEFAULT_KEY_FILE = "~/.config/agent-comm/board.key"
 
 HELP_EPILOG = """environment variables:
   AGENT_COMM_ROOT   board root directory (default: .agent/comm)
   AGENT_COMM_LOCK   seq claim lock strategy: excl (default) or mkdir
   AGENT_COMM_INDEX  optional extra path updated with INDEX.md on every post
+  AGENT_COMM_KEY_FILE  HMAC board key (default: ~/.config/agent-comm/board.key)
 
 exit codes:
   0   ok (or bridge-ack --check: forward)
@@ -138,8 +147,9 @@ def _read_json(path, retries=5):
 
 
 def validate(m):
-    keys = set(m) - {"body"}
+    keys = set(m) - {"body"} - set(OPTIONAL) - set(DERIVED)
     _check(keys == set(REQUIRED), f"frontmatter keys mismatch: {sorted(keys ^ set(REQUIRED))}")
+    _check("sig" not in m or _match(SIG_RE, m["sig"]), "invalid sig")
     _check(m["schema"] == SCHEMA_VERSION, f"unsupported schema {m['schema']!r}")
     seq = m["seq"]
     _check(isinstance(seq, int) and not isinstance(seq, bool) and seq >= 1, "seq must be int >= 1")
@@ -269,8 +279,63 @@ def _claim(tdir):
     raise CommError("could not claim a sequence number")
 
 
+def _key_path():
+    return Path(os.path.expanduser(os.environ.get("AGENT_COMM_KEY_FILE", DEFAULT_KEY_FILE)))
+
+
+def _check_key_location(path):
+    # The key is what a synced or dropped-in file lacks; storing it where the board syncs defeats it.
+    _check("OneDrive" not in str(path.resolve()), f"refusing key path inside OneDrive: {path}")
+
+
+def load_key():
+    """Board HMAC key, or None when no key is configured. Loose permissions are an error."""
+    path = _key_path()
+    if not path.exists():
+        return None
+    _check_key_location(path)
+    _check(path.stat().st_mode & 0o077 == 0, f"key file {path} must be mode 0600")
+    try:
+        key = bytes.fromhex(path.read_text(encoding="ascii").strip())
+    except (ValueError, UnicodeDecodeError) as e:
+        raise CommError(f"unreadable key file {path}: {e}") from e
+    _check(len(key) >= 32, f"key file {path} holds fewer than 32 bytes")
+    return key
+
+
+def keygen():
+    path = _key_path()
+    _check_key_location(path)
+    _check(not path.exists(), f"key already exists: {path} (remove it yourself to rotate)")
+    _mkdir(path.parent)
+    os.chmod(path.parent, 0o700)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(secrets.token_hex(32) + "\n")
+    return path
+
+
+def _canonical(m):
+    fields = {k: m[k] for k in REQUIRED}
+    fields["body"] = m["body"]
+    return json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sign(key, m):
+    return SIG_PREFIX + hmac.new(key, _canonical(m), hashlib.sha256).hexdigest()
+
+
+def sig_status(key, m):
+    """valid | invalid | unsigned | nokey. Only "valid" proves a key holder wrote this exact message."""
+    if key is None:
+        return "nokey"
+    if "sig" not in m:
+        return "unsigned"
+    return "valid" if hmac.compare_digest(m["sig"], sign(key, m)) else "invalid"
+
+
 def _dump(m):
-    head = "\n".join(f"{k}: {json.dumps(m[k])}" for k in REQUIRED)
+    head = "\n".join(f"{k}: {json.dumps(m[k])}" for k in (*REQUIRED, *(k for k in OPTIONAL if k in m)))
     return f"---\n{head}\n---\n{m['body']}"
 
 
@@ -283,6 +348,7 @@ def parse(text):
         k, colon, v = line.partition(": ")
         _check(colon, f"malformed frontmatter line: {line!r}")
         m[k] = json.loads(v)
+    _check(not set(m) & set(DERIVED), f"stored message may not carry derived keys {DERIVED}")
     m["body"] = body
     validate(m)
     return m
@@ -324,9 +390,12 @@ def post(root, topic, frm, to, typ, body, reply_to=None, origin=None):
         "body": body,
     }
     validate({**m, "seq": 1, "id": f"001-{frm}"})  # reject bad input before claiming a seq
+    key = load_key()  # fail on a misconfigured key before claiming a seq
     _init_topic(tdir)
     seq = _claim(tdir)
     m.update(seq=seq, id=f"{seq:03d}-{frm}")
+    if key is not None:
+        m["sig"] = sign(key, m)
     _atomic_write(tdir / f"{m['id']}.md", _dump(m))
     return m["id"]
 
@@ -340,10 +409,12 @@ def index(tdir, topic, archive=None):
         f"Archive: [{archive}]({archive})" if archive else "",
         "",
     ]
+    key = load_key()
     for m in messages(tdir):
         to = ", ".join("@" + n for n in m["to"])
         lines += [
-            f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}",
+            f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}"
+            f" | Sig: {sig_status(key, m)}",
             "",
             # Blockquote every body line so no body can start a line with a forged "### [id]" header.
             *[f"> {ln}".rstrip() for ln in m["body"].rstrip().splitlines()],
@@ -664,8 +735,13 @@ def main(argv=None):
                 type=float,
                 help="seconds (> 0, finite) of holder roster silence before takeover",
             )
+    sub.add_parser("keygen", help="create the board HMAC key (0600, outside OneDrive)",
+                   description="create the board HMAC key at $AGENT_COMM_KEY_FILE; refuses to overwrite")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "keygen":
+            print(keygen())
+            return 0
         if "OneDrive" in str(Path(a.root).resolve()):
             print(
                 "comm.py: warning: board root is inside OneDrive; set AGENT_COMM_ROOT to local 0700 storage",
@@ -702,6 +778,9 @@ def main(argv=None):
                     if got:
                         _mkdir(cur.parent)
                         _atomic_write(cur, "\n".join(sorted(seen | {m["id"] for m in got})) + "\n")
+            key = load_key()
+            for m in got:
+                m["sig_status"] = sig_status(key, m)
             if a.json:
                 print(json.dumps(got, indent=1))
             elif a.full:
@@ -715,7 +794,7 @@ def main(argv=None):
                     print()
             else:
                 for m in got:
-                    print(f"{m['id']} {m['from']} -> {','.join(m['to'])} [{m['type']}]")
+                    print(f"{m['id']} {m['from']} -> {','.join(m['to'])} [{m['type']}] sig={m['sig_status']}")
         elif a.cmd == "index":
             if a.archive is not None:
                 archive = _validate_archive(a.archive)
