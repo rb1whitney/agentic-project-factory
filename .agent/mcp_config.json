@@ -23,6 +23,14 @@
     "code-review-graph": {
       "command": "/bin/bash",
       "args": ["./mcp-servers/mcp_wrapper.sh", "code-review-graph", "serve"]
+    },
+    "aws-api": {
+      "command": "/bin/bash",
+      "args": ["./mcp-servers/mcp_wrapper.sh", "uvx", "awslabs.aws-api-mcp-server"]
+    },
+    "gcp-gcloud": {
+      "command": "/bin/bash",
+      "args": ["./mcp-servers/mcp_wrapper.sh", "npx", "-y", "@google-cloud/gcloud-mcp"]
     }
   }
 }

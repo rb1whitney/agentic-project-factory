@@ -35,15 +35,18 @@ if [ -f "$EXTERNAL_CONFIG" ]; then
     source "$EXTERNAL_CONFIG"
 fi
 
-# Export critical tokens
+# Ensure Homebrew and user-local binaries (uvx, npx, aws, gcloud) resolve in non-interactive MCP launches
+export PATH="/home/linuxbrew/.linuxbrew/bin:$HOME/.local/bin:$PATH"
+
+# Export critical tokens only when non-empty so empty vars do not override AWS_PROFILE/ADC
 GITHUB_TOKEN=$(get_secret "GITHUB_TOKEN" "")
-export GITHUB_TOKEN
+[ -n "$GITHUB_TOKEN" ] && export GITHUB_TOKEN
 AWS_ACCESS_KEY_ID=$(get_secret "AWS_ACCESS_KEY_ID" "")
-export AWS_ACCESS_KEY_ID
+[ -n "$AWS_ACCESS_KEY_ID" ] && export AWS_ACCESS_KEY_ID
 AWS_SECRET_ACCESS_KEY=$(get_secret "AWS_SECRET_ACCESS_KEY" "")
-export AWS_SECRET_ACCESS_KEY
+[ -n "$AWS_SECRET_ACCESS_KEY" ] && export AWS_SECRET_ACCESS_KEY
 TERRAFORM_CLOUD_TOKEN=$(get_secret "TERRAFORM_CLOUD_TOKEN" "")
-export TERRAFORM_CLOUD_TOKEN
+[ -n "$TERRAFORM_CLOUD_TOKEN" ] && export TERRAFORM_CLOUD_TOKEN
 
 # --- Execution Phase ---
 # Hand off control to the actual MCP server binary

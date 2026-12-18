@@ -410,6 +410,41 @@ CONTRACTS_CATALOG = [
         ],
     },
     {
+        "id": "workspace-artifact-sync-gate",
+        "trigger": (
+            "Sync repo markdown with claude.ai artifacts and Claude Projects: "
+            "classify drift, push or pull one artifact, record the result"
+        ),
+        "input_schema": {
+            "required": {"local_path": "path", "artifact_slug": "string"},
+            "optional": {"live_version": "string"},
+        },
+        "output_schema": {"sync_state": "string", "next_step": "string"},
+        "preconditions": [
+            "Active branch MUST NOT be master or main (enforced by sync_artifacts.py)",
+            "USER confirms before any publish, pull or record",
+            "Run sync_artifacts.py preflight before any Drive or artifact upload",
+        ],
+        "postconditions": [
+            "Manifest records hash and artifact version only after a successful sync",
+        ],
+        "resources": [
+            ".agent/skills/skill-claude-workspace-sync/references/",
+            ".agent/skills/skill-claude-workspace-sync/scripts/",
+        ],
+        "side_effects": {
+            "filesystem": "writes artifact-manifest.json, agentic-google-staging-area/manifest.json, and allowlisted repo docs on pull",  # noqa: E501
+            "network": "claude.ai artifacts via MCP tools and Google Drive via confined claude -p DMZ",  # noqa: E501
+        },
+        "source_parents": ["skill-claude-workspace-sync"],
+        "action_templates": [
+            "bin/rtk git branch --show-current",
+            "bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py preflight",  # noqa: E501
+            "bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status",  # noqa: E501
+            "bin/rtk /usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py plan --remote \"{artifact_slug}={live_version}\"",  # noqa: E501
+        ],
+    },
+    {
         "id": "runtime-tooling-platform-ops",
         "trigger": (
             "Expert skill name and description capability for runtime platform, "
@@ -794,13 +829,26 @@ AGENT_CONTRACTS = {
     },
     "swarm-engineer": {
         "contract_id": "ast-blast-radius-gate",
-        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor"],
+        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor", "skill-claude-workspace-sync"],  # noqa: E501
         "trigger": "Phase 4 TDD-first implementation, surgical strict-patch edits, and unit test verification",
         "required": {"target_dir": "path", "task_query": "string"},
         "output": {"ranked_context": "string", "evidence_boundary": "string"},
         "templates": [
             f'/usr/bin/python3 {CM_SCRIPTS}/auto_context.py "{{task_query}}" --src {{target_dir}} --max-tokens 8000 | bin/rtk',  # noqa: E501
             "python3 -m unittest discover -s tests -p 'test_*.py' | bin/rtk",
+        ],
+    },
+    "workspace-sync-agent": {
+        "contract_id": "workspace-artifact-sync-gate",
+        "preserve": True,
+        "skills": ["skill-claude-workspace-sync"],
+        "trigger": "Upload agent logs and sync markdown/docs to Google Drive or claude.ai artifacts via the confined claude -p DMZ",  # noqa: E501
+        "required": {"action": "string", "target": "string"},
+        "output": {"sync_state": "string", "file_id": "string"},
+        "templates": [
+            "/usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py preflight | bin/rtk",
+            "/usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py status | bin/rtk",
+            "/usr/bin/python3 .agent/skills/skill-claude-workspace-sync/scripts/sync_artifacts.py push-plan | bin/rtk",  # noqa: E501
         ],
     },
     "swarm-scout": {
@@ -929,10 +977,17 @@ def upgrade_agent_yaml(agent_yaml_path: Path, spec: dict) -> None:
     is_readonly = "write" not in data.get("capabilities", [])
     fs_effect = "none (read-only agent)" if is_readonly else "surgical strict-patch edits on feature branch only"
     net_effect = "read-only CLI/API queries piped through bin/rtk"
+    # preserve mode: the SaP block must report the agent's own declared side effects, not the generic defaults.
+    declared = (data.get("contract") or {}).get("side_effects") if spec.get("preserve") else None
+    if declared:
+        fs_effect = declared.get("filesystem", fs_effect)
+        net_effect = declared.get("network", net_effect)
 
+    # preserve=True: agent keeps its hand-authored contract and prompt body; only the SaP block is injected.
+    preserve = spec.get("preserve", False)
     data["version"] = "2.2"
     data["skills"] = spec["skills"]
-    data["contract"] = {
+    generated_contract = {
         "trigger": spec["trigger"],
         "input_schema": {
             "required": spec["required"],
@@ -955,6 +1010,8 @@ def upgrade_agent_yaml(agent_yaml_path: Path, spec: dict) -> None:
             "network": net_effect,
         },
     }
+    if not preserve:
+        data["contract"] = generated_contract
 
     prompt = data["prompt"]
     if SAP_SKILL_START in prompt and SAP_SKILL_END in prompt:
@@ -1000,7 +1057,16 @@ PROCEDURE dispatch_{agent_name.replace("-", "_")}({", ".join(req_keys)}):
         "- **Caveman-Prose Mandate**: Strip articles, pronouns, preambles, hedging, and emojis. "
         "Format: `Location | Problem | Fix`."
     )
-    compact_prompt = f"""{title_line}
+    if preserve:
+        stripped = prompt.strip()
+        # Drop the first line only when it is the H1 reused as title_line; otherwise keep the whole body.
+        if h1_match:
+            rest = stripped.split("\n", 1)[1] if "\n" in stripped else ""
+        else:
+            rest = stripped
+        compact_prompt = f"{title_line}\n\n{agent_sap_block}\n\n{rest.lstrip()}\n"
+    else:
+        compact_prompt = f"""{title_line}
 
 {agent_sap_block}
 
