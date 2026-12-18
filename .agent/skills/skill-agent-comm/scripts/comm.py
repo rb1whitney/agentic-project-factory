@@ -1,0 +1,748 @@
+#!/usr/bin/env python3
+"""agent-comm-protocol (schema 1): file-per-message board shared by Claude, agy and pi.
+
+Sole reader/writer of the board. Stdlib only so every harness runs identical
+code. Spec: ../references/protocol.md. Schema: ../schema/message.schema.json.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA_VERSION = 1
+REQUIRED = ("schema", "id", "seq", "topic", "ts", "from", "to", "type", "origin", "reply_to")
+TYPES = ("brief", "reply", "proposal", "decision", "handoff", "blocker", "done", "ack", "handshake", "shutdown")
+STATES = ("waiting", "working", "stopped", "blocked")
+ROLES = ("lead", "member", "peer")
+MAX_BODY = 64 * 1024
+MAX_TO = 64
+MAX_OWNED = 256
+MAX_OWNED_LEN = 512
+MIN_INTERVAL = 0.1
+LOCK_TIMEOUT = 15.0
+LOCK_STALE = 30.0
+NAME_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,31}\Z")
+TOPIC_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
+ID_RE = re.compile(r"\A[0-9]{3,}-[a-z][a-z0-9_-]{0,31}\Z")
+MSG_GLOB = "[0-9]*.md"
+
+HELP_EPILOG = """environment variables:
+  AGENT_COMM_ROOT   board root directory (default: .agent/comm)
+  AGENT_COMM_LOCK   seq claim lock strategy: excl (default) or mkdir
+  AGENT_COMM_INDEX  optional extra path updated with INDEX.md on every post
+
+exit codes:
+  0   ok (or bridge-ack --check: forward)
+  1   refused (lead claim/release/show) or bridge-ack --check: drop
+  2   wait timeout (or CLI argument syntax error)
+  64  usage or validation error
+"""
+
+
+class CommError(Exception):
+    pass
+
+
+def _check(cond, msg):
+    if not cond:
+        raise CommError(msg)
+
+
+def _match(regex, v):
+    return isinstance(v, str) and "\n" not in v and "\r" not in v and regex.fullmatch(v) is not None
+
+
+def _name(v, field):
+    _check(_match(NAME_RE, v), f"invalid {field}: {v!r}")
+    return v
+
+
+def _mkdir(path):
+    """Create directory (and any missing parents) with mode 0o700."""
+    path = Path(path)
+    missing = []
+    cur = path
+    while not cur.exists():
+        missing.append(cur)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    for d in reversed(missing):
+        try:
+            os.mkdir(d, 0o700)
+            os.chmod(d, 0o700)
+        except FileExistsError:
+            pass
+
+
+def _init_topic(tdir):
+    _mkdir(tdir)
+    _mkdir(tdir / ".claims")
+    _mkdir(tdir / "roster")
+
+
+@contextmanager
+def _file_lock(lock_path, timeout=LOCK_TIMEOUT, stale=LOCK_STALE):
+    """Cross-process atomic O_EXCL lockfile with bounded retry and stale break."""
+    lock_path = Path(lock_path)
+    _mkdir(lock_path.parent)
+    deadline = time.monotonic() + timeout
+    delay = 0.005
+    while True:
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            try:
+                os.write(fd, f"{os.getpid()} {time.time():.3f}\n".encode("ascii"))
+            finally:
+                os.close(fd)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock_path.stat().st_mtime > stale:
+                    lock_path.unlink(missing_ok=True)
+                    continue
+            except FileNotFoundError:
+                continue
+            if time.monotonic() >= deadline:
+                raise CommError(f"timed out waiting for lock {lock_path.name}")
+            time.sleep(delay)
+            delay = min(delay * 1.5, 0.05)
+    try:
+        yield
+    finally:
+        try:
+            lock_path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _read_json(path, retries=5):
+    """Read a JSON file with bounded retry on transient decode races."""
+    for i in range(retries):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            if i == retries - 1:
+                raise CommError(f"corrupt JSON in {path.name}: {e}") from e
+            time.sleep(0.01)
+    return None
+
+
+def validate(m):
+    keys = set(m) - {"body"}
+    _check(keys == set(REQUIRED), f"frontmatter keys mismatch: {sorted(keys ^ set(REQUIRED))}")
+    _check(m["schema"] == SCHEMA_VERSION, f"unsupported schema {m['schema']!r}")
+    seq = m["seq"]
+    _check(isinstance(seq, int) and not isinstance(seq, bool) and seq >= 1, "seq must be int >= 1")
+    _check(_match(ID_RE, m["id"]), f"invalid id {m['id']!r}")
+    _check(_match(TOPIC_RE, m["topic"]), f"invalid topic {m['topic']!r}")
+    _name(m["from"], "from")
+    _name(m["origin"], "origin")
+    _check(m["id"] == f"{m['seq']:03d}-{m['from']}", "id must equal <seq>-<from>")
+    to = m["to"]
+    _check(isinstance(to, list) and to and len(set(to)) == len(to), "to must be non-empty unique list")
+    _check(len(to) <= MAX_TO, f"to exceeds {MAX_TO} entries")
+    for n in to:
+        _name(n, "to")
+    _check(m["type"] in TYPES, f"invalid type {m['type']!r}")
+    _check(m["reply_to"] is None or _match(ID_RE, m["reply_to"]), "invalid reply_to")
+    try:
+        datetime.fromisoformat(m["ts"])
+    except (TypeError, ValueError) as e:
+        raise CommError(f"invalid ts {m['ts']!r}") from e
+
+
+def _topic_dir(root, topic):
+    _check(_match(TOPIC_RE, topic or ""), f"invalid topic {topic!r}")
+    return Path(root) / topic
+
+
+def _resolve_cursor(tdir, cursor):
+    """Resolve bare cursor names inside the topic dir instead of CWD."""
+    if cursor not in (".", "..") and "/" not in cursor and "\\" not in cursor:
+        fname = cursor if cursor.endswith(".cursor") else f"{cursor}.cursor"
+        return tdir / fname
+    return Path(cursor)
+
+
+def _validate_archive(archive):
+    _check(isinstance(archive, str) and archive.strip() != "", "archive path must be non-empty")
+    _check(
+        not any(c in archive for c in ("\n", "\r", "(", ")", "[", "]", ":")),
+        f"invalid characters in archive path: {archive!r}",
+    )
+    p = Path(archive)
+    _check(
+        not p.is_absolute() and not archive.startswith(("/", "\\")),
+        f"archive path must be relative: {archive!r}",
+    )
+    _check(
+        ".." not in p.parts and "\\" not in archive,
+        f"archive path must not traverse directories: {archive!r}",
+    )
+    return archive
+
+
+def _get_archive(tdir):
+    ap = tdir / ".archive"
+    if not ap.exists():
+        return None
+    try:
+        val = ap.read_text(encoding="utf-8").strip()
+        return _validate_archive(val) if val else None
+    except (OSError, CommError) as e:
+        print(f"comm.py: warning: ignoring invalid .archive: {e}", file=sys.stderr)
+        return None
+
+
+def _read_body(body_file):
+    try:
+        if body_file and body_file != "-":
+            with open(body_file, "rb") as f:
+                raw = f.read(MAX_BODY + 1)
+        else:
+            raw = sys.stdin.buffer.read(MAX_BODY + 1)
+    except OSError as e:
+        raise CommError(f"cannot read body: {e}") from e
+    _check(len(raw) <= MAX_BODY, f"body exceeds {MAX_BODY} bytes")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise CommError(f"body is not valid UTF-8: {e}") from e
+
+
+def _atomic_write(path, text):
+    # Readers glob only final names, so a randomized temp + rename never exposes a partial file.
+    path = Path(path)
+    _mkdir(path.parent)
+    tmp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as tf:
+            tmp_name = tf.name
+            tf.write(text)
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+        tmp_name = None
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+
+
+def _claim(tdir):
+    """Reserve the next seq. Atomic create is the only cross-process lock."""
+    claims = tdir / ".claims"
+    _mkdir(claims)
+    strategy = os.environ.get("AGENT_COMM_LOCK", "excl")
+    _check(strategy in ("excl", "mkdir"), f"invalid AGENT_COMM_LOCK {strategy!r}")
+    taken = [int(p.name) for p in claims.iterdir() if p.name.isdigit()]
+    seq = max(taken, default=0) + 1
+    for _ in range(10_000):
+        path = claims / f"{seq:06d}"
+        try:
+            if strategy == "mkdir":
+                os.mkdir(path, 0o700)
+                os.chmod(path, 0o700)
+            else:
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            return seq
+        except FileExistsError:
+            seq += 1
+    raise CommError("could not claim a sequence number")
+
+
+def _dump(m):
+    head = "\n".join(f"{k}: {json.dumps(m[k])}" for k in REQUIRED)
+    return f"---\n{head}\n---\n{m['body']}"
+
+
+def parse(text):
+    _check(text.startswith("---\n"), "missing frontmatter")
+    head, sep, body = text[4:].partition("\n---\n")
+    _check(sep, "unterminated frontmatter")
+    m = {}
+    for line in head.splitlines():
+        k, colon, v = line.partition(": ")
+        _check(colon, f"malformed frontmatter line: {line!r}")
+        m[k] = json.loads(v)
+    m["body"] = body
+    validate(m)
+    return m
+
+
+def messages(tdir, skip_ids=None):
+    if not tdir.is_dir():
+        return []
+    out = []
+    for p in tdir.glob(MSG_GLOB):
+        if skip_ids and p.stem in skip_ids:
+            continue
+        try:
+            out.append(parse(p.read_text(encoding="utf-8")))
+        except (CommError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as e:
+            print(f"comm.py: warning: skipping corrupt message {p.name}: {e}", file=sys.stderr)
+    return sorted(out, key=lambda m: m["seq"])
+
+
+def addressed(m, name):
+    return name is None or name in m["to"] or "all" in m["to"]
+
+
+def post(root, topic, frm, to, typ, body, reply_to=None, origin=None):
+    tdir = _topic_dir(root, topic)
+    _name(frm, "from")
+    _check(len(body.encode("utf-8")) <= MAX_BODY, f"body exceeds {MAX_BODY} bytes")
+    m = {
+        "schema": SCHEMA_VERSION,
+        "seq": 0,
+        "id": "",
+        "topic": topic,
+        "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "from": frm,
+        "to": to,
+        "type": typ,
+        "origin": origin or frm,
+        "reply_to": reply_to,
+        "body": body,
+    }
+    validate({**m, "seq": 1, "id": f"001-{frm}"})  # reject bad input before claiming a seq
+    _init_topic(tdir)
+    seq = _claim(tdir)
+    m.update(seq=seq, id=f"{seq:03d}-{frm}")
+    _atomic_write(tdir / f"{m['id']}.md", _dump(m))
+    return m["id"]
+
+
+def index(tdir, topic, archive=None):
+    if archive is not None:
+        _validate_archive(archive)
+    lines = [
+        f"<!-- GENERATED by comm.py index (topic {topic}); do not edit, post via comm.py -->",
+        f"# agent-comm-protocol: {topic}",
+        f"Archive: [{archive}]({archive})" if archive else "",
+        "",
+    ]
+    for m in messages(tdir):
+        to = ", ".join("@" + n for n in m["to"])
+        lines += [
+            f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}",
+            "",
+            m["body"].rstrip(),
+            "",
+        ]
+    return "\n".join(lines) + "\n"
+
+
+def _now():
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _format_age(ts_str):
+    try:
+        sec = max(0, int((datetime.now().astimezone() - datetime.fromisoformat(ts_str)).total_seconds()))
+    except (TypeError, ValueError):
+        return "?"
+    if sec < 60:
+        return f"{sec}s"
+    if sec < 3600:
+        return f"{sec // 60}m{sec % 60}s"
+    if sec < 86400:
+        return f"{sec // 3600}h{(sec % 3600) // 60}m"
+    return f"{sec // 86400}d{(sec % 86400) // 3600}h"
+
+
+def write_roster(tdir, name, state=None, owned=None, role=None):
+    _name(name, "name")
+    if state is not None:
+        _check(state in STATES, f"invalid state {state!r}")
+    if owned is not None:
+        _check(isinstance(owned, list) and len(owned) <= MAX_OWNED,
+               f"owned must be a list of at most {MAX_OWNED} entries")
+        for o in owned:
+            _check(isinstance(o, str) and len(o) <= MAX_OWNED_LEN,
+                   f"owned entry exceeds {MAX_OWNED_LEN} chars")
+            _check(o.strip().lower() != "none",
+                   'invalid --owned value "none"; pass --owned "" to clear')
+    if role is not None:
+        _check(role in ROLES, f"invalid role {role!r}")
+    _init_topic(tdir)
+    rdir = tdir / "roster"
+    path = rdir / f"{name}.json"
+    with _file_lock(rdir / f".{name}.lock"):
+        default = {"name": name, "state": "waiting", "owned": [], "role": "peer"}
+        rec = _read_json(path)
+        if not isinstance(rec, dict):
+            rec = default
+        rec.setdefault("role", "peer")
+        if state is not None:
+            rec["state"] = state
+        if owned is not None:
+            rec["owned"] = owned
+        if role is not None:
+            rec["role"] = role
+        rec["ts"] = _now()
+        _atomic_write(path, json.dumps(rec, indent=1) + "\n")
+        return rec
+
+
+def wait(tdir, name, interval, timeout, follow, cursor=None, heartbeat=None):
+    _check(
+        isinstance(interval, (int, float))
+        and not isinstance(interval, bool)
+        and math.isfinite(interval)
+        and interval >= MIN_INTERVAL,
+        f"interval must be finite and >= {MIN_INTERVAL}: {interval!r}",
+    )
+    _check(
+        isinstance(timeout, (int, float))
+        and not isinstance(timeout, bool)
+        and math.isfinite(timeout)
+        and timeout >= 0,
+        f"timeout must be finite and >= 0: {timeout!r}",
+    )
+    # With a cursor, "seen" is what the consumer already read, so messages that
+    # landed between its last read and this re-arm are still reported.
+    if cursor:
+        cur = _resolve_cursor(tdir, cursor)
+        seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
+    else:
+        seen = {m["id"] for m in messages(tdir)}
+    deadline = time.monotonic() + timeout if timeout else None
+    while True:
+        if heartbeat:
+            write_roster(tdir, heartbeat)
+        for m in messages(tdir, skip_ids=seen):
+            seen.add(m["id"])
+            if addressed(m, name):
+                print(f"NEW {m['id']} from={m['from']} type={m['type']}", flush=True)
+                if not follow:
+                    return 0
+        if deadline and time.monotonic() >= deadline:
+            return 2
+        time.sleep(interval)
+
+
+def bridge_check(tdir, target, mid):
+    _name(target, "target")
+    _check(_match(ID_RE, mid or ""), f"invalid id {mid!r}")
+    msg = next((m for m in messages(tdir) if m["id"] == mid), None)
+    _check(msg is not None, f"unknown id {mid}")
+    ledger = tdir / ".bridged"
+    done = set(ledger.read_text(encoding="utf-8").split("\n")) if ledger.exists() else set()
+    return msg["origin"] != target and f"{target} {mid}" not in done
+
+
+def lead(tdir, action, name=None, stale_after=None):
+    """Single lead per topic. Returns (exit_code, payload)."""
+    if stale_after is not None:
+        _check(
+            isinstance(stale_after, (int, float))
+            and not isinstance(stale_after, bool)
+            and math.isfinite(stale_after)
+            and stale_after > 0,
+            f"stale_after must be finite and > 0: {stale_after!r}",
+        )
+    path = tdir / ".lead"
+    if action == "show":
+        holder = _read_json(path)
+        return (0, holder) if holder else (1, None)
+    _name(name, "name")
+    if action == "release":
+        if not tdir.is_dir():
+            return 1, None
+        with _file_lock(tdir / ".lead.lock"):
+            holder = _read_json(path)
+            if not isinstance(holder, dict) or holder.get("name") != name:
+                return 1, holder
+            path.unlink(missing_ok=True)
+            return 0, None
+    _init_topic(tdir)
+    with _file_lock(tdir / ".lead.lock"):
+        holder = _read_json(path)
+        if not isinstance(holder, dict):
+            rec = {"name": name, "ts": _now()}
+            _atomic_write(path, json.dumps(rec) + "\n")
+            return 0, rec
+        if holder.get("name") == name:
+            return 0, holder
+        if stale_after is None:
+            return 1, holder
+        last = holder.get("ts")
+        holder_name = holder.get("name")
+        if holder_name and _match(NAME_RE, holder_name):
+            rp = tdir / "roster" / f"{holder_name}.json"
+            try:
+                rrec = _read_json(rp)
+                if isinstance(rrec, dict) and rrec.get("ts"):
+                    last = rrec["ts"]
+            except CommError as e:
+                print(f"comm.py: warning: {e}; using .lead timestamp", file=sys.stderr)
+        age = (datetime.now().astimezone() - datetime.fromisoformat(last)).total_seconds()
+        if age <= stale_after:
+            return 1, holder
+        rec = {"name": name, "ts": _now()}
+        _atomic_write(path, json.dumps(rec) + "\n")
+        return 0, rec
+
+
+def status(tdir, topic):
+    """Return summary dict of lead, roster, and messages for a topic."""
+    holder = None
+    try:
+        holder = _read_json(tdir / ".lead")
+    except CommError as e:
+        print(f"comm.py: warning: {e}", file=sys.stderr)
+    roster = []
+    rdir = tdir / "roster"
+    if rdir.is_dir():
+        for rp in sorted(rdir.glob("*.json")):
+            try:
+                rec = _read_json(rp)
+            except CommError as e:
+                print(f"comm.py: warning: {e}", file=sys.stderr)
+                continue
+            if not isinstance(rec, dict):
+                continue
+            roster.append({
+                "name": rec.get("name", rp.stem),
+                "role": rec.get("role", "peer"),
+                "state": rec.get("state", "unknown"),
+                "ts": rec.get("ts"),
+                "age": _format_age(rec.get("ts")),
+                "owned": rec.get("owned", []),
+            })
+    msgs = messages(tdir)
+    return {
+        "topic": topic,
+        "lead": holder,
+        "roster": roster,
+        "messages": len(msgs),
+        "latest_id": msgs[-1]["id"] if msgs else None,
+    }
+
+
+def _print_status(info):
+    print(f"Topic: {info['topic']}")
+    holder = info["lead"]
+    if isinstance(holder, dict) and holder.get("name"):
+        print(f"Lead: {holder['name']} ({_format_age(holder.get('ts'))} ago)")
+    else:
+        print("Lead: none")
+    if info["latest_id"]:
+        print(f"Messages: {info['messages']} (latest: {info['latest_id']})")
+    else:
+        print(f"Messages: {info['messages']}")
+    roster = info["roster"]
+    if not roster:
+        print("Roster: (empty)")
+        return
+    headers = ("NAME", "ROLE", "STATE", "AGE", "OWNED")
+    rows = [
+        (r["name"], r["role"], r["state"], r["age"], ",".join(r["owned"]) if r["owned"] else "-")
+        for r in roster
+    ]
+    widths = [max(len(h), *(len(row[i]) for row in rows)) for i, h in enumerate(headers)]
+    print("Roster:")
+    print("  " + "  ".join(h.ljust(widths[i]) for i, h in enumerate(headers)).rstrip())
+    for row in rows:
+        print("  " + "  ".join(row[i].ljust(widths[i]) for i in range(len(headers))).rstrip())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(
+        prog="comm.py",
+        description=__doc__,
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument(
+        "--root",
+        default=os.environ.get("AGENT_COMM_ROOT", ".agent/comm"),
+        help="board root directory (default: $AGENT_COMM_ROOT or .agent/comm)",
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub_help = {
+        "init": "initialize a topic directory (also done automatically on post/roster/lead claim)",
+        "post": "post a new immutable message to a topic",
+        "read": "read messages from a topic (optionally advancing a cursor)",
+        "index": "generate a read-only Markdown index of a topic",
+        "status": "show topic lead, roster table, and message summary",
+        "wait": "poll for new messages addressed to a recipient",
+        "roster": "update an agent's roster state, owned files, or role",
+        "bridge-ack": "check or record cross-board bridge forwarding (loop guard)",
+        "lead": "claim, release, or show the single topic lead",
+    }
+    for c, h in sub_help.items():
+        p = sub.add_parser(c, help=h, description=h)
+        p.add_argument("--topic", required=True, help="topic name (lowercase alnum, _ or -)")
+        if c == "post":
+            p.add_argument("--from", dest="frm", required=True, help="sender agent name")
+            p.add_argument("--to", required=True, help=f"comma-separated names or 'all' (max {MAX_TO})")
+            p.add_argument("--type", required=True, choices=TYPES, help="message type")
+            p.add_argument("--reply-to", help="optional message id being replied to")
+            p.add_argument("--origin", help="authoring harness name (default: --from)")
+            p.add_argument("--body-file", help="path to UTF-8 body file, or '-' for stdin (default: stdin)")
+        elif c == "read":
+            p.add_argument("--to", help="only messages addressed to this name (includes 'all')")
+            p.add_argument("--since", type=int, default=0, help="only messages with seq > SINCE")
+            p.add_argument("--json", action="store_true", help="output JSON array")
+            p.add_argument("--full", action="store_true", help="print full markdown message bodies")
+            p.add_argument("--from", dest="frm", help="only messages from this name")
+            p.add_argument(
+                "--cursor",
+                help="seen-id cursor file (bare name resolves to <root>/<topic>/<name>.cursor)",
+            )
+        elif c == "index":
+            p.add_argument("--out", required=True, help="output Markdown path")
+            p.add_argument("--archive", help="safe relative path linked from the index header")
+        elif c == "status":
+            p.add_argument("--json", action="store_true", help="output JSON summary")
+        elif c == "wait":
+            p.add_argument("--to", required=True, help="recipient name to watch for")
+            p.add_argument("--interval", type=float, default=2.0, help=f"poll interval in seconds (>= {MIN_INTERVAL})")
+            p.add_argument("--timeout", type=float, default=0, help="seconds; 0 = forever; exit 2 on timeout")
+            p.add_argument("--follow", action="store_true", help="emit every new message, never exit")
+            p.add_argument(
+                "--cursor",
+                help="treat ids in this file as seen (not modified; bare name resolves inside topic dir)",
+            )
+            p.add_argument("--heartbeat", help="roster name whose ts is refreshed every poll")
+        elif c == "roster":
+            p.add_argument("--name", required=True, help="agent name")
+            p.add_argument("--state", required=True, choices=STATES, help="agent state")
+            p.add_argument(
+                "--owned",
+                help=(
+                    f"comma-separated owned paths (pass '' to clear; "
+                    f"max {MAX_OWNED} items, {MAX_OWNED_LEN} chars each)"
+                ),
+            )
+            p.add_argument("--role", choices=ROLES, help="agent role")
+        elif c == "bridge-ack":
+            p.add_argument("--target", required=True, help="target board/harness name")
+            p.add_argument("--id", required=True, help="message id")
+            p.add_argument("--check", action="store_true", help="exit 0 = forward, 1 = drop")
+        elif c == "lead":
+            p.add_argument("action", choices=("claim", "release", "show"), help="lead action")
+            p.add_argument("--name", help="agent name (required for claim and release)")
+            p.add_argument(
+                "--stale-after",
+                type=float,
+                help="seconds (> 0, finite) of holder roster silence before takeover",
+            )
+    a = ap.parse_args(argv)
+    try:
+        if "OneDrive" in str(Path(a.root).resolve()):
+            print(
+                "comm.py: warning: board root is inside OneDrive; set AGENT_COMM_ROOT to local 0700 storage",
+                file=sys.stderr,
+            )
+        tdir = _topic_dir(a.root, a.topic)
+        if a.cmd == "init":
+            _init_topic(tdir)
+        elif a.cmd == "post":
+            body = _read_body(a.body_file)
+            _check("\n" not in a.to and "\r" not in a.to, f"invalid to: {a.to!r}")
+            to = [t.strip() for t in a.to.split(",") if t.strip()]
+            mid = post(a.root, a.topic, a.frm, to, a.type, body, a.reply_to, a.origin)
+            print(mid)
+            try:
+                rendered = index(tdir, a.topic, _get_archive(tdir))
+                _atomic_write(tdir / "INDEX.md", rendered)
+                extra_idx = os.environ.get("AGENT_COMM_INDEX")
+                if extra_idx:
+                    _atomic_write(Path(extra_idx), rendered)
+            except (OSError, CommError) as e:
+                print(f"comm.py: warning: failed to update INDEX.md: {e}", file=sys.stderr)
+        elif a.cmd == "read":
+            got = [
+                m for m in messages(tdir)
+                if m["seq"] > a.since and addressed(m, a.to) and (a.frm is None or m["from"] == a.frm)
+            ]
+            if a.cursor and got:
+                # Seen-id set, not max seq: a lower seq can land after a higher one.
+                cur = _resolve_cursor(tdir, a.cursor)
+                with _file_lock(Path(f"{cur}.lock")):
+                    seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
+                    got = [m for m in got if m["id"] not in seen]
+                    if got:
+                        _mkdir(cur.parent)
+                        _atomic_write(cur, "\n".join(sorted(seen | {m["id"] for m in got})) + "\n")
+            if a.json:
+                print(json.dumps(got, indent=1))
+            elif a.full:
+                for m in got:
+                    to = ", ".join("@" + n for n in m["to"])
+                    print(f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}")
+                    if m.get("reply_to"):
+                        print(f"Reply-To: {m['reply_to']}")
+                    print()
+                    print(m["body"].rstrip())
+                    print()
+            else:
+                for m in got:
+                    print(f"{m['id']} {m['from']} -> {','.join(m['to'])} [{m['type']}]")
+        elif a.cmd == "index":
+            if a.archive is not None:
+                archive = _validate_archive(a.archive)
+                _atomic_write(tdir / ".archive", archive + "\n")
+            else:
+                archive = _get_archive(tdir)
+            _atomic_write(Path(a.out), index(tdir, a.topic, archive))
+        elif a.cmd == "status":
+            info = status(tdir, a.topic)
+            if a.json:
+                print(json.dumps(info, indent=1))
+            else:
+                _print_status(info)
+        elif a.cmd == "wait":
+            _name(a.to, "to")
+            return wait(tdir, a.to, a.interval, a.timeout, a.follow, a.cursor, a.heartbeat)
+        elif a.cmd == "roster":
+            owned = None if a.owned is None else [o for o in a.owned.split(",") if o]
+            write_roster(tdir, a.name, a.state, owned, a.role)
+        elif a.cmd == "lead":
+            code, payload = lead(tdir, a.action, a.name, a.stale_after)
+            if payload:
+                print(json.dumps(payload))
+            return code
+        elif a.cmd == "bridge-ack":
+            _name(a.target, "target")
+            _check(_match(ID_RE, a.id), f"invalid id {a.id!r}")
+            _check(tdir.is_dir(), f"unknown id {a.id}")
+            with _file_lock(tdir / ".bridged.lock"):
+                ok = bridge_check(tdir, a.target, a.id)
+                if a.check:
+                    return 0 if ok else 1
+                if ok:
+                    ledger = tdir / ".bridged"
+                    existing = ledger.read_text(encoding="utf-8") if ledger.exists() else ""
+                    if existing and not existing.endswith("\n"):
+                        existing += "\n"
+                    _atomic_write(ledger, existing + f"{a.target} {a.id}\n")
+    except CommError as e:
+        print(f"comm.py: {e}", file=sys.stderr)
+        return 64
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

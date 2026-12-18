@@ -1,0 +1,551 @@
+"""Conformance suite for agent-comm-protocol schema 1.
+
+Any harness plugin is compatible iff it drives scripts/comm.py and this suite
+passes. Run: python3 -m unittest discover -s .agent/skills/skill-agent-comm/tests
+Set AGENT_COMM_TEST_DIR to race-test a specific filesystem (e.g. /mnt/d/...).
+"""
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parents[1]
+REPO_ROOT = SKILL.parents[2]
+COMM = SKILL / "scripts" / "comm.py"
+BIN_COMM = REPO_ROOT / "bin" / "comm"
+SCHEMA = SKILL / "schema" / "message.schema.json"
+sys.path.insert(0, str(SKILL / "scripts"))
+import comm  # noqa: E402
+
+
+def run(root, *args, stdin=None, check=True, timeout=60, env=None, cwd=None):
+    return subprocess.run(
+        [sys.executable, "-B", str(COMM), "--root", str(root), *args],
+        input=stdin, capture_output=True, text=True, check=check, timeout=timeout, env=env, cwd=cwd,
+    )
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        base = os.environ.get("AGENT_COMM_TEST_DIR") or None
+        if base:
+            Path(base).mkdir(parents=True, exist_ok=True)
+        self.root = Path(tempfile.mkdtemp(prefix="comm-", dir=base))
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def post(self, frm="claude", to="agy", typ="reply", body="hello", **kw):
+        args = ["post", "--topic", "t1", "--from", frm, "--to", to, "--type", typ]
+        for k, v in kw.items():
+            args += [f"--{k.replace('_', '-')}", v]
+        return run(self.root, *args, stdin=body).stdout.strip()
+
+
+class TestRoundTrip(Base):
+    def test_post_then_read_returns_valid_frontmatter_and_body(self):
+        mid = self.post(body="## Status\nok\n")
+        self.assertEqual(mid, "001-claude")
+        msgs = json.loads(run(self.root, "read", "--topic", "t1", "--json").stdout)
+        self.assertEqual(len(msgs), 1)
+        m = msgs[0]
+        self.assertEqual(m["id"], "001-claude")
+        self.assertEqual(m["to"], ["agy"])
+        self.assertEqual(m["origin"], "claude")
+        self.assertIsNone(m["reply_to"])
+        self.assertEqual(m["schema"], 1)
+        self.assertIn("## Status", m["body"])
+        comm.validate(m)
+
+    def test_reply_to_and_origin_preserved(self):
+        first = self.post()
+        mid = self.post(frm="agy", to="claude", reply_to=first, origin="claude")
+        m = json.loads(run(self.root, "read", "--topic", "t1", "--json").stdout)[-1]
+        self.assertEqual((m["id"], m["reply_to"], m["origin"]), (mid, first, "claude"))
+
+    def test_read_filters_by_recipient_and_since(self):
+        self.post(to="agy")
+        self.post(to="pi")
+        self.post(to="all")
+        got = json.loads(run(self.root, "read", "--topic", "t1", "--to", "pi", "--json").stdout)
+        self.assertEqual([m["seq"] for m in got], [2, 3])  # "all" reaches everyone
+        got = json.loads(run(self.root, "read", "--topic", "t1", "--since", "2", "--json").stdout)
+        self.assertEqual([m["seq"] for m in got], [3])
+
+
+    def test_cursor_survives_out_of_order_writes(self):
+        # seq 1 claimed first but written last: a max-seq cursor would skip it forever.
+        a, b = self.post(body="a"), self.post(body="b")
+        cur = self.root / "claude.cursor"
+        fa = self.root / "t1" / f"{a}.md"
+        hidden = self.root / "a.hold"
+        fa.rename(hidden)
+        def rd():
+            out = run(self.root, "read", "--topic", "t1", "--cursor", str(cur), "--json").stdout
+            return [m["id"] for m in json.loads(out)]
+        self.assertEqual(rd(), [b])
+        hidden.rename(fa)
+        self.assertEqual(rd(), [a])
+        self.assertEqual(rd(), [])
+
+class TestValidation(Base):
+    def test_rejects_unknown_type(self):
+        r = run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", "agy",
+                "--type", "gossip", stdin="x", check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(list((self.root / "t1").glob("*.md")) if (self.root / "t1").exists() else [])
+
+    def test_rejects_bad_names_and_path_traversal(self):
+        for bad in (["--from", "../x"], ["--to", "Agy"], ["--topic", "../../etc"]):
+            args = {"--topic": "t1", "--from": "claude", "--to": "agy"}
+            args[bad[0]] = bad[1]
+            flat = [x for kv in args.items() for x in kv]
+            r = run(self.root, "post", *flat, "--type", "reply", stdin="x", check=False)
+            self.assertNotEqual(r.returncode, 0, bad)
+
+    def test_rejects_oversized_body(self):
+        r = run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", "agy",
+                "--type", "reply", stdin="x" * (comm.MAX_BODY + 1), check=False)
+        self.assertNotEqual(r.returncode, 0)
+
+    def test_validator_matches_schema_file(self):
+        schema = json.loads(SCHEMA.read_text())
+        self.assertEqual(set(schema["required"]), set(comm.REQUIRED))
+        self.assertEqual(set(schema["properties"]["type"]["enum"]), set(comm.TYPES))
+
+
+class TestConcurrency(Base):
+    N = 16
+
+    def test_parallel_posts_get_unique_contiguous_seqs(self):
+        run(self.root, "init", "--topic", "t1")
+        with ThreadPoolExecutor(self.N) as ex:
+            ids = list(ex.map(lambda i: self.post(frm=f"w{i}", body=f"m{i}"), range(self.N)))
+        seqs = sorted(int(i.split("-")[0]) for i in ids)
+        self.assertEqual(seqs, list(range(1, self.N + 1)))
+        files = sorted((self.root / "t1").glob(comm.MSG_GLOB))
+        self.assertEqual(len(files), self.N)
+        self.assertTrue((self.root / "t1" / "INDEX.md").exists())
+        self.assertEqual(list((self.root / "t1").glob(".*.tmp")), [])
+
+    def test_mkdir_strategy_also_unique(self):
+        os.environ["AGENT_COMM_LOCK"] = "mkdir"
+        try:
+            self.test_parallel_posts_get_unique_contiguous_seqs()
+        finally:
+            del os.environ["AGENT_COMM_LOCK"]
+
+
+class TestIndexRosterWait(Base):
+    def test_index_lists_every_message_and_is_marked_generated(self):
+        ids = [self.post(), self.post(frm="agy", to="claude")]
+        out = self.root / "hub.md"
+        run(self.root, "index", "--topic", "t1", "--out", str(out))
+        text = out.read_text()
+        self.assertIn("GENERATED", text)
+        for i in ids:
+            self.assertIn(i, text)
+
+    def test_roster_writes_own_file_only(self):
+        run(self.root, "roster", "--topic", "t1", "--name", "claude", "--state", "working",
+            "--owned", "a.py,b.py")
+        r = json.loads((self.root / "t1" / "roster" / "claude.json").read_text())
+        self.assertEqual((r["state"], r["owned"]), ("working", ["a.py", "b.py"]))
+        bad = run(self.root, "roster", "--topic", "t1", "--name", "claude", "--state", "dancing", check=False)
+        self.assertNotEqual(bad.returncode, 0)
+
+    def test_wait_returns_on_new_message_for_recipient(self):
+        run(self.root, "init", "--topic", "t1")
+        p = subprocess.Popen(
+            [sys.executable, str(COMM), "--root", str(self.root), "wait", "--topic", "t1",
+             "--to", "claude", "--interval", "0.2", "--timeout", "20"],
+            stdout=subprocess.PIPE, text=True,
+        )
+        time.sleep(0.6)
+        self.post(frm="agy", to="pi")       # not for claude: must not wake
+        self.post(frm="agy", to="claude")
+        out, _ = p.communicate(timeout=25)
+        self.assertEqual(p.returncode, 0)
+        self.assertEqual(out.strip().splitlines(), ["NEW 002-agy from=agy type=reply"])
+
+    def test_wait_times_out_with_exit_2(self):
+        run(self.root, "init", "--topic", "t1")
+        r = run(self.root, "wait", "--topic", "t1", "--to", "claude", "--interval", "0.1",
+                "--timeout", "0.5", check=False)
+        self.assertEqual(r.returncode, 2)
+
+
+class TestLoopGuard(Base):
+    def test_bridge_never_forwards_to_origin_or_twice(self):
+        mid = self.post(frm="agy", to="all", origin="agy")
+        def chk(tgt):
+            return run(self.root, "bridge-ack", "--topic", "t1", "--target", tgt,
+                       "--id", mid, "--check", check=False).returncode
+        self.assertEqual(chk("agy"), 1)       # origin == target: drop
+        self.assertEqual(chk("claude"), 0)    # forward
+        run(self.root, "bridge-ack", "--topic", "t1", "--target", "claude", "--id", mid)
+        self.assertEqual(chk("claude"), 1)    # already bridged: drop
+
+
+class TestV11(Base):
+    """v1.1: lead/join modes (DEC-004)."""
+
+    def lead(self, *args, check=False):
+        return run(self.root, "lead", "--topic", "t1", *args, check=check)
+
+    def test_wait_cursor_reports_existing_unseen_then_nothing_after_read(self):
+        mid = self.post(frm="agy", to="claude")
+        cur = str(self.root / "c.cursor")
+        r = run(self.root, "wait", "--topic", "t1", "--to", "claude", "--cursor", cur,
+                "--interval", "0.1", "--timeout", "5", check=False)
+        self.assertEqual((r.returncode, r.stdout.split()[1]), (0, mid))
+        run(self.root, "read", "--topic", "t1", "--to", "claude", "--cursor", cur)
+        r = run(self.root, "wait", "--topic", "t1", "--to", "claude", "--cursor", cur,
+                "--interval", "0.1", "--timeout", "0.5", check=False)
+        self.assertEqual(r.returncode, 2)
+
+    def test_index_links_archive(self):
+        self.post()
+        out = self.root / "hub.md"
+        run(self.root, "index", "--topic", "t1", "--out", str(out), "--archive", "docs/hub-archive.md")
+        self.assertIn("docs/hub-archive.md", out.read_text().splitlines()[2])
+
+    def test_shutdown_type_accepted(self):
+        self.assertTrue(self.post(typ="shutdown", to="all"))
+
+    def test_read_from_filter(self):
+        self.post(frm="agy")
+        self.post(frm="claude")
+        got = json.loads(run(self.root, "read", "--topic", "t1", "--from", "agy", "--json").stdout)
+        self.assertEqual([m["from"] for m in got], ["agy"])
+
+    def test_roster_role(self):
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "waiting", "--role", "lead")
+        r = json.loads((self.root / "t1" / "roster" / "agy.json").read_text())
+        self.assertEqual(r["role"], "lead")
+        bad = run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "waiting",
+                  "--role", "boss", check=False)
+        self.assertNotEqual(bad.returncode, 0)
+
+    def test_single_lead_claim_release(self):
+        self.assertEqual(self.lead("claim", "--name", "agy").returncode, 0)
+        self.assertEqual(self.lead("claim", "--name", "claude").returncode, 1)
+        self.assertEqual(json.loads(self.lead("show").stdout)["name"], "agy")
+        self.assertEqual(self.lead("release", "--name", "claude").returncode, 1)  # not holder
+        self.assertEqual(self.lead("release", "--name", "agy").returncode, 0)
+        self.assertEqual(self.lead("claim", "--name", "claude").returncode, 0)
+
+    def test_parallel_lead_claims_exactly_one_winner(self):
+        run(self.root, "init", "--topic", "t1")
+        with ThreadPoolExecutor(8) as ex:
+            rcs = list(ex.map(lambda i: self.lead("claim", "--name", f"w{i}").returncode, range(8)))
+        self.assertEqual(sorted(rcs), [0] + [1] * 7)
+
+    def test_stale_lead_takeover_requires_old_heartbeat(self):
+        self.lead("claim", "--name", "agy", check=True)
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "working", "--role", "lead")
+        self.assertEqual(self.lead("claim", "--name", "claude", "--stale-after", "3600").returncode, 1)
+        rp = self.root / "t1" / "roster" / "agy.json"
+        rec = json.loads(rp.read_text())
+        rec["ts"] = "2000-01-01T00:00:00+00:00"
+        rp.write_text(json.dumps(rec))
+        self.assertEqual(self.lead("claim", "--name", "claude", "--stale-after", "60").returncode, 0)
+        self.assertEqual(json.loads(self.lead("show").stdout)["name"], "claude")
+
+    def test_wait_heartbeat_refreshes_roster(self):
+        run(self.root, "wait", "--topic", "t1", "--to", "claude", "--heartbeat", "claude",
+            "--interval", "0.1", "--timeout", "0.3", check=False)
+        r = json.loads((self.root / "t1" / "roster" / "claude.json").read_text())
+        self.assertEqual(r["name"], "claude")
+
+    def test_roster_rejects_owned_none_case_insensitive(self):
+        for val in ("none", "None", "NONE", "a.py,none"):
+            bad = run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "waiting",
+                      "--owned", val, check=False)
+            self.assertNotEqual(bad.returncode, 0, f"--owned {val!r} must be rejected")
+            self.assertIn('--owned ""', bad.stderr)
+
+    def test_roster_owned_empty_string_clears_owned(self):
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "working",
+            "--owned", "a.py,b.py")
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "waiting",
+            "--owned", "")
+        r = json.loads((self.root / "t1" / "roster" / "agy.json").read_text())
+        self.assertEqual(r["owned"], [])
+
+    def test_roster_legacy_file_without_role_defaults_to_peer(self):
+        run(self.root, "init", "--topic", "t1")
+        rp = self.root / "t1" / "roster" / "legacy.json"
+        rp.write_text(
+            json.dumps(
+                {"name": "legacy", "state": "waiting", "owned": [], "ts": "2026-01-01T00:00:00+00:00"}
+            )
+        )
+        run(self.root, "roster", "--topic", "t1", "--name", "legacy", "--state", "working")
+        r = json.loads(rp.read_text())
+        self.assertEqual(r["role"], "peer")
+        self.assertEqual(r["state"], "working")
+
+
+class TestHardeningAndUsability(Base):
+    def _supports_posix_modes(self):
+        probe = self.root / ".mode-probe"
+        probe.write_text("x", encoding="utf-8")
+        os.chmod(probe, 0o600)
+        return stat.S_IMODE(probe.stat().st_mode) == 0o600
+
+    def test_permissions_0700_dirs_and_0600_files(self):
+        if not self._supports_posix_modes():
+            self.skipTest("filesystem does not enforce POSIX chmod 0600/0700")
+        mid = self.post(frm="claude", to="agy", origin="agy")
+        run(self.root, "roster", "--topic", "t1", "--name", "claude", "--state", "working")
+        run(self.root, "lead", "--topic", "t1", "claim", "--name", "claude")
+        run(self.root, "read", "--topic", "t1", "--cursor", "claude")
+        run(self.root, "bridge-ack", "--topic", "t1", "--target", "claude", "--id", mid)
+        tdir = self.root / "t1"
+        for d in (tdir, tdir / ".claims", tdir / "roster"):
+            self.assertEqual(stat.S_IMODE(d.stat().st_mode), 0o700, str(d))
+        for f in (
+            tdir / f"{mid}.md",
+            tdir / "INDEX.md",
+            tdir / ".lead",
+            tdir / ".bridged",
+            tdir / "claude.cursor",
+            tdir / "roster" / "claude.json",
+            *list((tdir / ".claims").iterdir()),
+        ):
+            self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600, str(f))
+
+    def test_onedrive_root_warns_without_aborting(self):
+        od_root = self.root / "OneDrive" / "comm"
+        r = run(od_root, "init", "--topic", "t1", check=False)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("OneDrive", r.stderr)
+
+    def test_stale_after_rejects_non_positive_and_non_finite(self):
+        for bad in ("0", "-1", "-inf", "inf", "nan"):
+            r = run(self.root, "lead", "--topic", "t1", "claim", "--name", "agy",
+                    f"--stale-after={bad}", check=False)
+            self.assertEqual(r.returncode, 64, bad)
+
+    def test_interval_rejects_below_min_and_non_finite(self):
+        for bad in ("0", "0.05", "-1", "nan", "inf", "-inf"):
+            r = run(self.root, "wait", "--topic", "t1", "--to", "claude",
+                    f"--interval={bad}", "--timeout", "0.2", check=False)
+            self.assertEqual(r.returncode, 64, bad)
+
+    def test_trailing_newline_regex_bypass_rejected(self):
+        with self.assertRaises(comm.CommError):
+            comm._name("claude\n", "from")
+        with self.assertRaises(comm.CommError):
+            comm._topic_dir(self.root, "t1\n")
+        for flag, val in (("--from", "claude\n"), ("--to", "agy\n"), ("--topic", "t1\n")):
+            args = {"--topic": "t1", "--from": "claude", "--to": "agy"}
+            args[flag] = val
+            flat = [x for kv in args.items() for x in kv]
+            r = run(self.root, "post", *flat, "--type", "reply", stdin="x", check=False)
+            self.assertEqual(r.returncode, 64, (flag, val))
+        r = run(self.root, "bridge-ack", "--topic", "t1", "--target", "claude",
+                "--id", "001-agy\n", check=False)
+        self.assertEqual(r.returncode, 64)
+
+    def test_corrupt_md_skipped_without_bricking_topic(self):
+        mid = self.post(body="good")
+        tdir = self.root / "t1"
+        (tdir / "002-bad.md").write_text("not frontmatter\n", encoding="utf-8")
+        (tdir / "003-json.md").write_text("---\nschema: {bad\n---\nhi\n", encoding="utf-8")
+        (tdir / "004-utf8.md").write_bytes(b"\xff\xfe\xfd")
+        r = run(self.root, "read", "--topic", "t1", "--json", check=False)
+        self.assertEqual(r.returncode, 0)
+        got = json.loads(r.stdout)
+        self.assertEqual([m["id"] for m in got], [mid])
+        self.assertIn("skipping corrupt message", r.stderr)
+
+    def test_archive_injection_rejected(self):
+        self.post()
+        out = self.root / "hub.md"
+        for bad in (
+            "https://evil.example/a.md",
+            "javascript:alert(1)",
+            "a](https://evil.example)",
+            "a(b).md",
+            "a[b].md",
+            "a.md\n# forged",
+            "/etc/passwd",
+            "../secret.md",
+            "a\\b.md",
+        ):
+            r = run(self.root, "index", "--topic", "t1", "--out", str(out),
+                    "--archive", bad, check=False)
+            self.assertEqual(r.returncode, 64, bad)
+
+    def test_to_and_owned_caps(self):
+        too_many_to = ",".join(f"a{i}" for i in range(comm.MAX_TO + 1))
+        r = run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", too_many_to,
+                "--type", "reply", stdin="x", check=False)
+        self.assertEqual(r.returncode, 64)
+        too_many_owned = ",".join(f"f{i}.py" for i in range(comm.MAX_OWNED + 1))
+        r = run(self.root, "roster", "--topic", "t1", "--name", "claude", "--state", "working",
+                "--owned", too_many_owned, check=False)
+        self.assertEqual(r.returncode, 64)
+        too_long_owned = "a" * (comm.MAX_OWNED_LEN + 1)
+        r = run(self.root, "roster", "--topic", "t1", "--name", "claude", "--state", "working",
+                "--owned", too_long_owned, check=False)
+        self.assertEqual(r.returncode, 64)
+
+    def test_binary_stdin_cap_and_multibyte_utf8(self):
+        # 2-byte UTF-8 char repeated (MAX_BODY // 2 + 1) -> MAX_BODY + 2 bytes (> MAX_BODY)
+        payload = ("é" * (comm.MAX_BODY // 2 + 1)).encode("utf-8")
+        r = subprocess.run(
+            [sys.executable, "-B", str(COMM), "--root", str(self.root),
+             "post", "--topic", "t1", "--from", "claude", "--to", "agy", "--type", "reply"],
+            input=payload, capture_output=True, check=False,
+        )
+        self.assertEqual(r.returncode, 64)
+        # Invalid UTF-8 bytes
+        r = subprocess.run(
+            [sys.executable, "-B", str(COMM), "--root", str(self.root),
+             "post", "--topic", "t1", "--from", "claude", "--to", "agy", "--type", "reply"],
+            input=b"\xff\xfe", capture_output=True, check=False,
+        )
+        self.assertEqual(r.returncode, 64)
+        # --body-file - reads stdin
+        r = run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", "agy",
+                "--type", "reply", "--body-file", "-", stdin="from dash")
+        self.assertEqual(r.stdout.strip(), "001-claude")
+
+    def test_auto_init_on_post_roster_and_lead_claim(self):
+        run(self.root, "post", "--topic", "tp", "--from", "claude", "--to", "agy",
+            "--type", "reply", stdin="hi")
+        self.assertTrue((self.root / "tp" / ".claims").is_dir())
+        self.assertTrue((self.root / "tp" / "roster").is_dir())
+        run(self.root, "roster", "--topic", "tr", "--name", "claude", "--state", "waiting")
+        self.assertTrue((self.root / "tr" / ".claims").is_dir())
+        self.assertTrue((self.root / "tr" / "roster" / "claude.json").is_file())
+        run(self.root, "lead", "--topic", "tl", "claim", "--name", "agy")
+        self.assertTrue((self.root / "tl" / ".claims").is_dir())
+        self.assertTrue((self.root / "tl" / "roster").is_dir())
+
+    def test_bare_cursor_resolves_inside_topic_dir(self):
+        self.post(body="hello")
+        run(self.root, "read", "--topic", "t1", "--cursor", "claude", cwd=str(self.root))
+        self.assertFalse((self.root / "claude").exists())
+        self.assertTrue((self.root / "t1" / "claude.cursor").is_file())
+        run(self.root, "read", "--topic", "t1", "--cursor", "agy.cursor", cwd=str(self.root))
+        self.assertFalse((self.root / "agy.cursor").exists())
+        self.assertTrue((self.root / "t1" / "agy.cursor").is_file())
+        # wait also honors bare cursor
+        r = run(self.root, "wait", "--topic", "t1", "--to", "agy", "--cursor", "agy",
+                "--interval", "0.1", "--timeout", "0.3", check=False, cwd=str(self.root))
+        self.assertEqual(r.returncode, 2)
+
+    def test_status_text_and_json(self):
+        empty = json.loads(run(self.root, "status", "--topic", "missing", "--json").stdout)
+        self.assertIsNone(empty["lead"])
+        self.assertEqual(empty["messages"], 0)
+        self.assertFalse((self.root / "missing").exists())
+
+        mid = self.post(body="hi")
+        run(self.root, "lead", "--topic", "t1", "claim", "--name", "agy")
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "working",
+            "--role", "lead", "--owned", "a.py,b.py")
+        data = json.loads(run(self.root, "status", "--topic", "t1", "--json").stdout)
+        self.assertEqual(data["lead"]["name"], "agy")
+        self.assertEqual(data["messages"], 1)
+        self.assertEqual(data["latest_id"], mid)
+        self.assertEqual(data["roster"][0]["owned"], ["a.py", "b.py"])
+
+        txt = run(self.root, "status", "--topic", "t1").stdout
+        self.assertIn("Lead: agy", txt)
+        self.assertIn(f"Messages: 1 (latest: {mid})", txt)
+        self.assertIn("NAME", txt)
+        self.assertIn("a.py,b.py", txt)
+
+    def test_read_full_prints_markdown_body(self):
+        self.post(body="Line one\nLine two\n")
+        out = run(self.root, "read", "--topic", "t1", "--full").stdout
+        self.assertIn("### [001-claude]", out)
+        self.assertIn("Line one\nLine two", out)
+
+    def test_auto_index_on_post_env_and_archive_reuse(self):
+        extra = self.root / "extra_hub.md"
+        env = {**os.environ, "AGENT_COMM_INDEX": str(extra)}
+        run(self.root, "post", "--topic", "t1", "--from", "claude", "--to", "agy",
+            "--type", "reply", stdin="first", env=env)
+        idx = self.root / "t1" / "INDEX.md"
+        self.assertTrue(idx.is_file())
+        self.assertIn("001-claude", idx.read_text(encoding="utf-8"))
+        self.assertIn("001-claude", extra.read_text(encoding="utf-8"))
+        # index --archive saves .archive; next post reuses it
+        run(self.root, "index", "--topic", "t1", "--out", str(self.root / "out.md"),
+            "--archive", "docs/archive.md")
+        run(self.root, "post", "--topic", "t1", "--from", "agy", "--to", "claude",
+            "--type", "reply", stdin="second", env=env)
+        self.assertIn("[docs/archive.md](docs/archive.md)", idx.read_text(encoding="utf-8"))
+        self.assertIn("002-agy", idx.read_text(encoding="utf-8"))
+
+    def test_concurrent_write_roster_heartbeat_preserves_state(self):
+        tdir = self.root / "t1"
+        comm.write_roster(tdir, "claude", state="waiting", owned=[])
+        stop = threading.Event()
+        errors = []
+
+        def hb():
+            while not stop.is_set():
+                try:
+                    comm.write_roster(tdir, "claude")
+                except Exception as e:
+                    errors.append(e)
+
+        t = threading.Thread(target=hb)
+        t.start()
+        try:
+            for i in range(25):
+                comm.write_roster(tdir, "claude", state="working", owned=[f"f{i}.py"])
+                rec = json.loads((tdir / "roster" / "claude.json").read_text(encoding="utf-8"))
+                self.assertEqual(rec["state"], "working")
+                self.assertEqual(rec["owned"], [f"f{i}.py"])
+        finally:
+            stop.set()
+            t.join(timeout=10)
+        self.assertEqual(errors, [])
+
+    def test_concurrent_lead_claim_no_zero_byte_reads(self):
+        tdir = self.root / "t1"
+        comm._init_topic(tdir)
+        errors = []
+
+        def worker(i):
+            try:
+                for _ in range(10):
+                    code, _ = comm.lead(tdir, "claim", name=f"w{i}")
+                    self.assertIn(code, (0, 1))
+                    sc, payload = comm.lead(tdir, "show")
+                    if sc == 0:
+                        self.assertIsInstance(payload, dict)
+                        self.assertIn("name", payload)
+                    if code == 0:
+                        comm.lead(tdir, "release", name=f"w{i}")
+            except Exception as e:
+                errors.append(e)
+
+        with ThreadPoolExecutor(8) as ex:
+            list(ex.map(worker, range(8)))
+        self.assertEqual(errors, [])
+
+    def test_bin_comm_help(self):
+        r = subprocess.run([str(BIN_COMM), "--help"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0)
+        for token in ("AGENT_COMM_ROOT", "AGENT_COMM_LOCK", "AGENT_COMM_INDEX", "status", "64"):
+            self.assertIn(token, r.stdout)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,6 +13,8 @@ skills:
 - skill-conductor
 - skill-factory-compiler
 - skill-github
+- skill-agent-comm
+- skill-global-swarm
 contract:
   trigger: Multi-agent swarm lifecycle orchestration, track gating, hydration verification, and final
     authenticated PR push sequence
@@ -65,6 +67,6 @@ prompt: |
   <!-- SAP_BUNDLE_END -->
 
   ## 4. Guardrails & Output Protocol
-  - **Reference-Led Execution**: Consult bound `skills` (`['skill-conductor', 'skill-factory-compiler', 'skill-github']`) and `conductor-swarm-orchestration` before acting.
+  - **Reference-Led Execution**: Consult bound `skills` (`['skill-conductor', 'skill-factory-compiler', 'skill-github', 'skill-agent-comm', 'skill-global-swarm']`) and `conductor-swarm-orchestration` before acting.
   - **Caveman-Prose Mandate**: Strip articles, pronouns, preambles, hedging, and emojis. Format: `Location | Problem | Fix`.
   - **Terminal Proxy**: Pipe all shell commands through `bin/rtk`.

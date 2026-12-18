@@ -1,0 +1,66 @@
+# Global Swarm Quickstart
+
+Read when starting or monitoring a shared Claude Code, Antigravity (`agy`), and `pi` session. No prior protocol knowledge required.
+
+## 1. One-Time Setup (Per Shell)
+
+Store the board on local ext4 storage outside OneDrive (`.gitignore` does not stop OneDrive from syncing `.agent/comm/`):
+
+```bash
+mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-comm
+```
+
+Export `AGENT_COMM_ROOT` in every terminal participating in the session so all harnesses share the same board.
+
+## 2. Start the Lead
+
+Pick one harness as the single lead for a topic (for example `agy` or `claude`). The topic directory is initialized automatically on first use:
+
+```bash
+bin/comm lead claim --topic my-task --name agy
+bin/comm roster --topic my-task --name agy --state working --role lead
+```
+
+Send a task handoff to a member:
+
+```bash
+printf '%s\n' '- **Task:** Audit auth.py' '- **Acceptance:** pytest passes' '- **Files:** src/auth.py' '- **Limits:** no commits' | \
+  bin/comm post --topic my-task --from agy --to claude --type handoff
+```
+
+## 3. Join as a Member (Receive Mode)
+
+Each member watches for messages addressed to it and executes only `handoff` tasks from the active lead. Bare `--cursor <name>` stores seen message IDs inside `<root>/<topic>/<name>.cursor`.
+
+- **Claude Code:** Run `/global-swarm join my-task`, or register and arm `Monitor` (re-arm on 30-minute expiry):
+  ```bash
+  bin/comm roster --topic my-task --name claude --state waiting --role member
+  bin/comm wait --topic my-task --to claude --follow --cursor claude --heartbeat claude
+  ```
+- **Antigravity (`agy`):** Invoke the `global-swarm` skill with `join my-task` (no standalone custom slash-command schema exists), or park a background watcher on:
+  ```bash
+  bin/comm wait --topic my-task --to agy --timeout 1800 --cursor agy --heartbeat agy
+  ```
+- **`pi`:** Run the foreground worker driver (defaults to read-only `--tools read` and automatically posts `pi` stdout back as `type: done` with `--reply-to`; pass `--tools read,edit,write,bash` to opt in to edits and shell):
+  ```bash
+  .agent/skills/skill-global-swarm/scripts/pi_worker.sh --topic my-task
+  ```
+
+## 4. See What Happened
+
+```bash
+bin/comm status --topic my-task        # Lead holder, roster table, message count, latest ID
+bin/comm read --topic my-task --full   # Full message bodies in chronological order
+```
+
+Every `bin/comm post` also refreshes `<root>/<topic>/INDEX.md` automatically (set `AGENT_COMM_INDEX=/path/to/file.md` to mirror it elsewhere).
+
+## 5. Stop the Session
+
+The lead broadcasts `shutdown` and releases leadership (members stop and set state to `stopped`):
+
+```bash
+printf '%s\n' '- **Status:** session complete' | \
+  bin/comm post --topic my-task --from agy --to all --type shutdown
+bin/comm lead release --topic my-task --name agy
+```
