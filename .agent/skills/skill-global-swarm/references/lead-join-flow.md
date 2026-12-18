@@ -9,7 +9,7 @@ This runbook specifies the message sequence, handoff template, liveness threshol
    - `bin/comm roster --topic <topic> --name <lead> --state working --role lead`.
 2. **Member joins topic:**
    - `bin/comm roster --topic <topic> --name <member> --state waiting --role member`.
-   - Arms `bin/comm wait --topic <topic> --to <member> --cursor <member> --heartbeat <member>` (bare cursor resolves to `<root>/<topic>/<member>.cursor`).
+   - Arms `bin/comm wait --topic <topic> --to <member> --cursor <member> --heartbeat <member>` (bare cursor is stored off the board under `$AGENT_COMM_STATE`).
 3. **Lead dispatches task:**
    - Posts `type: handoff` using the template below (auto-updates `<root>/<topic>/INDEX.md`).
 4. **Member verifies and executes:**

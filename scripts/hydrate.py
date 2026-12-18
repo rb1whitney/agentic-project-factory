@@ -10,10 +10,13 @@ skill symlinks (.agent/skills/* -> .claude/skills, .agents/skills). Everything
 outside .agent/ is a generated build artifact; .agent/ is the only source.
 """
 
+import difflib
 import json
 import os
 import re
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 import yaml
@@ -575,6 +578,95 @@ def check_models(map_data, write=False):
     return stale
 
 
+GLOBAL_PROMPT_SRC = Path(".agent/global_prompt.md")
+GLOBAL_PROMPT_MARK = "<!-- GENERATED FROM .agent/global_prompt.md"
+GLOBAL_PROMPT_BANNER = (
+    f"{GLOBAL_PROMPT_MARK} — edit .agent/global_prompt.md and run scripts/hydrate.sh global-prompt -->"
+)
+
+
+def global_prompt_targets(home=None):
+    """Per-harness user-level prompt files; resolved at call time so tests can point HOME elsewhere."""
+    home = Path(home) if home is not None else Path.home()
+    return [
+        home / ".claude" / "CLAUDE.md",
+        home / ".gemini" / "GEMINI.md",
+        home / ".pi" / "agent" / "AGENTS.md",
+    ]
+
+
+def render_global_prompt(src=GLOBAL_PROMPT_SRC):
+    if not src.exists():
+        print(f"Error: Missing canonical global prompt '{src}'", file=sys.stderr)
+        sys.exit(1)
+    return f"{GLOBAL_PROMPT_BANNER}\n\n{src.read_text(encoding='utf-8').lstrip()}"
+
+
+def _exclusive_backup(dest, text):
+    """Write text to a new dest.bak-<stamp>[-n]; never through an existing file or symlink."""
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+    for n in range(1000):
+        backup = dest.with_name(f"{dest.name}.bak-{stamp}" + (f"-{n}" if n else ""))
+        try:
+            fd = os.open(backup, flags, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        return backup
+    print(f"Error: could not create a backup name for {dest}", file=sys.stderr)
+    sys.exit(1)
+
+
+def hydrate_global_prompt(dry_run=False, check=False, targets=None, src=GLOBAL_PROMPT_SRC):
+    """Project the canonical global prompt into each harness's home dir.
+
+    These are writes outside the repo, so: never part of `all`, idempotent,
+    atomic, and an unmanaged file (no banner) is always backed up under a fresh
+    timestamped name first, so no hand-written prompt is lost on any run.
+    Returns the number of targets that differ from the canonical render.
+    """
+    rendered = render_global_prompt(src)
+    drift = 0
+    for dest in targets if targets is not None else global_prompt_targets():
+        current = None
+        if dest.exists() and not dest.is_symlink():
+            current = dest.read_text(encoding="utf-8", errors="replace")
+        if current == rendered:
+            print(f"Unchanged global prompt: {dest}")
+            continue
+        drift += 1
+        if check:
+            print(f"Drift: {dest} differs from {src}", file=sys.stderr)
+            continue
+        if dry_run:
+            print(f"[dry-run] would write {dest} ({len(rendered)} bytes)")
+            sys.stdout.writelines(difflib.unified_diff(
+                (current or "").splitlines(keepends=True), rendered.splitlines(keepends=True),
+                fromfile=str(dest), tofile=f"{src} (rendered)"))
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.is_symlink():
+            # Content lives at the link target, which is left untouched.
+            print(f"Replacing symlink {dest} -> {os.readlink(dest)}")
+            dest.unlink()
+        elif current is not None and not current.startswith(GLOBAL_PROMPT_MARK):
+            backup = _exclusive_backup(dest, current)
+            print(f"Backed up unmanaged {dest} -> {backup}")
+        # mkstemp creates a fresh name with O_EXCL, so a planted symlink cannot catch the write.
+        fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(rendered)
+            os.replace(tmp, dest)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        print(f"Hydrated global prompt -> {dest}")
+    return drift
+
+
 def main():
     target = "all"
     provider = "native"
@@ -588,11 +680,21 @@ def main():
     if target == "models":
         sys.exit(1 if check_models(load_map(), write="--write" in sys.argv) else 0)
 
+    if target == "global-prompt":
+        # Writes into every harness's home config: preview by default, change only on --write.
+        check = "--check" in sys.argv
+        write = "--write" in sys.argv and not check
+        drift = hydrate_global_prompt(dry_run=not write and not check, check=check)
+        if drift and not write and not check:
+            print("Preview only; re-run with --write to apply.")
+        sys.exit(1 if check and drift else 0)
+
     valid_targets = ["claude", "antigravity", "codex", "pi", "all"]
     if target not in valid_targets:
         print(
             "Usage: python3 scripts/hydrate.py "
-            "[claude | antigravity | codex | pi | all | models [--write]] [--provider=native|openrouter]",
+            "[claude | antigravity | codex | pi | all | models [--write] | global-prompt [--write|--check]]"
+            " [--provider=native|openrouter]",
             file=sys.stderr,
         )
         sys.exit(1)

@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-12-18T16:36:11.197538+00:00",
+  "compiled_at": "2026-12-18T22:40:15.636246+00:00",
   "standard_locations": {
     "agents": ".agent/agents",
     "skills": ".agent/skills",
@@ -207,7 +207,7 @@
       "name": "skill-global-swarm",
       "description": "Cross-harness global swarm coordinator and receive-mode workflow for claude, agy, and pi built on skill-agent-comm. Use when running /global-swarm lead, /global-swarm join (receive mode), /global-swarm status, or /global-swarm stop, claiming or releasing topic leadership, enforcing member authority limits, or running the pi headless worker loop.",
       "path": ".agent/skills/skill-global-swarm",
-      "references_count": 2,
+      "references_count": 3,
       "invoked_contracts": [
         "global-swarm-coordination"
       ]

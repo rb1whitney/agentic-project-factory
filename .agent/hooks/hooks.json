@@ -9,6 +9,30 @@
       }
     ]
   },
+  "agent-comm-inbox": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 -B ../.agent/skills/skill-agent-comm/scripts/agy_hook.py session-start",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 -B ../.agent/skills/skill-agent-comm/scripts/agy_hook.py pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -B ../.agent/skills/skill-agent-comm/scripts/agy_hook.py stop",
+        "timeout": 10
+      }
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
