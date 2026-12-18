@@ -100,5 +100,28 @@ class TestHydrateGlobalPrompt(unittest.TestCase):
             self.assertEqual([p.name for p in t.parent.glob(".*.tmp-*")], [])
 
 
+    def test_backup_never_writes_through_planted_symlink(self):
+        dest = self.targets[0]
+        dest.parent.mkdir(parents=True)
+        dest.write_text("hand written\n", encoding="utf-8")
+        victim = self.root / "victim.txt"
+        victim.write_text("untouched\n", encoding="utf-8")
+        stamp = "20260101T000000"
+        (dest.parent / f"{dest.name}.bak-{stamp}").symlink_to(victim)
+        real = hydrate.time.strftime
+        hydrate.time.strftime = lambda fmt: stamp
+        try:
+            self.run_hydrate()
+        finally:
+            hydrate.time.strftime = real
+        self.assertEqual(victim.read_text(encoding="utf-8"), "untouched\n")
+        self.assertEqual((dest.parent / f"{dest.name}.bak-{stamp}-1").read_text(encoding="utf-8"), "hand written\n")
+
+    def test_dry_run_shows_unified_diff(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            hydrate.hydrate_global_prompt(targets=self.targets[:1], src=self.src, dry_run=True)
+        self.assertIn("+rule one", out.getvalue())
+
 if __name__ == "__main__":
     unittest.main()

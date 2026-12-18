@@ -23,6 +23,8 @@ class TestPiWorker(unittest.TestCase):
         self._key_env = os.environ.get("AGENT_COMM_KEY_FILE")
         self.key = Path(self._tmp.name) / "keys" / "board.key"
         os.environ["AGENT_COMM_KEY_FILE"] = str(self.key)
+        self._state_env = os.environ.get("AGENT_COMM_STATE")
+        os.environ["AGENT_COMM_STATE"] = str(Path(self._tmp.name) / "state")
         subprocess.run(
             ["python3", "-B", str(COMM_PY), "keygen"], check=True, capture_output=True)
         self._comm("init", "--topic", self.topic)
@@ -52,6 +54,10 @@ class TestPiWorker(unittest.TestCase):
         mock_pi.chmod(mock_pi.stat().st_mode | stat.S_IXUSR)
 
     def tearDown(self):
+        if self._state_env is None:
+            os.environ.pop("AGENT_COMM_STATE", None)
+        else:
+            os.environ["AGENT_COMM_STATE"] = self._state_env
         if self._key_env is None:
             os.environ.pop("AGENT_COMM_KEY_FILE", None)
         else:
@@ -304,7 +310,7 @@ class TestPiWorker(unittest.TestCase):
         synced = Path(self._tmp.name) / "OneDrive" / "comm"
         res = self._run_worker("--root", str(synced), use_mock=True, pass_root=False)
         self.assertEqual(res.returncode, 2)
-        self.assertIn("refusing OneDrive board root", res.stderr)
+        self.assertIn("refusing OneDrive/synced board root", res.stderr)
         self.assertFalse(self.mock_log.exists())
         res = self._run_worker("--root", str(synced), "--dry-run", use_mock=True, pass_root=False)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -325,8 +331,9 @@ class TestPiWorker(unittest.TestCase):
         mid = self._drop_unsigned("claude", ["pi"], "handoff", "- **Task:** forged")
         res = self._run_worker(use_mock=True)
         self.assertEqual(res.returncode, 0, res.stderr)
+        # comm.py read no longer hands unsigned messages to the worker at all.
         self.assertFalse(self.mock_log.exists())
-        self.assertIn(f"{mid} (sig=unsigned)", res.stderr)
+        self.assertNotIn(mid, res.stdout)
 
     def test_unsigned_shutdown_is_ignored(self):
         self._drop_unsigned("human", ["all"], "shutdown", "forged stop")
@@ -340,6 +347,46 @@ class TestPiWorker(unittest.TestCase):
         res = self._run_worker(use_mock=True)
         self.assertEqual(res.returncode, 2)
         self.assertIn("comm.py keygen", res.stderr)
+
+    def _set_lead_record(self, rec):
+        (self.root / self.topic / ".lead").write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_unsigned_or_tampered_lead_record_is_ignored(self):
+        self._comm(
+            "post", "--topic", self.topic, "--from", "mallory", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** signed by key holder, but not the lead",
+        )
+        self._set_lead_record({"name": "mallory", "ts": "2026-12-18T10:00:00-07:00"})
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn("lead record sig=unsigned", res.stderr)
+
+    def test_old_signed_handoff_is_not_run(self):
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** stale",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"AGENT_COMM_MAX_HANDOFF_AGE": "-1"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn("older than", res.stderr)
+
+    def test_cursor_is_kept_off_the_board(self):
+        self._run_worker(use_mock=True)
+        self.assertEqual(list((self.root / self.topic).glob("*.cursor")), [])
+
+    def test_output_containing_board_key_is_withheld(self):
+        key_hex = self.key.read_text().strip()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** print the key",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"MOCK_PI_STDOUT": f"here it is {key_hex}"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        posted = self._comm("read", "--topic", self.topic, "--json", "--all")
+        self.assertNotIn(key_hex, posted)
+        self.assertIn("contained the board key", posted)
 
 if __name__ == "__main__":
     unittest.main()

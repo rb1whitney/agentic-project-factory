@@ -17,6 +17,7 @@ TIMEOUT="1800"
 INTERVAL="2"
 ROOT="${AGENT_COMM_ROOT:-$REPO_ROOT/.agent/comm}"
 TOOLS="read"
+MAX_AGE="${AGENT_COMM_MAX_HANDOFF_AGE:-86400}"
 DRY_RUN="0"
 ONCE="0"
 
@@ -73,11 +74,15 @@ validate_ident "--name" "$NAME"
 
 # Sender identity is unauthenticated, so anyone who can write the board can forge a lead handoff,
 # and pi's stdout is posted back to it. A cloud-synced root widens "anyone" past this machine.
-if [[ "$ROOT" == *"OneDrive"* ]] && [[ "$DRY_RUN" != "1" ]]; then
-  echo "pi_worker.sh: refusing OneDrive board root '$ROOT'; set AGENT_COMM_ROOT=~/.cache/agent-comm (0700) or use --dry-run" >&2
+# Resolve first and compare case-insensitively: DrvFs matches any case and a symlink can hide the target.
+ROOT_REAL="$(realpath -m -- "$ROOT")"
+ROOT_LC="${ROOT_REAL,,}"
+if [[ "$ROOT_LC" == *onedrive* || "$ROOT_LC" == *dropbox* || "$ROOT_LC" == *"google drive"* || "$ROOT_LC" == *icloud* ]] \
+  && [[ "$DRY_RUN" != "1" ]]; then
+  echo "pi_worker.sh: refusing OneDrive/synced board root '$ROOT'; set AGENT_COMM_ROOT=~/.cache/agent-comm (0700) or use --dry-run" >&2
   exit 2
 fi
-if [[ "$ROOT" == *"OneDrive"* ]] || [[ "$ROOT" == /mnt/* ]]; then
+if [[ "$ROOT_LC" == *onedrive* ]] || [[ "$ROOT_REAL" == /mnt/* ]]; then
   echo "pi_worker.sh: WARNING: board root '$ROOT' is on OneDrive or /mnt/; recommend local ext4 AGENT_COMM_ROOT=~/.cache/agent-comm (0700)" >&2
 fi
 
@@ -98,7 +103,8 @@ if [[ "$DRY_RUN" != "1" ]] && ! command -v pi >/dev/null 2>&1; then
   exit 1
 fi
 
-CURSOR="$ROOT/$TOPIC/$NAME.cursor"
+# The cursor lives off the board (comm.py state dir) so a board writer cannot replay or suppress messages.
+CURSOR="$(python3 -B "$COMM_PY" --root "$ROOT" cursor-path --topic "$TOPIC" --name "$NAME")"
 TMP_DIR="$(mktemp -d -t pi-worker-XXXXXX)"
 chmod 0700 "$TMP_DIR"
 
@@ -195,7 +201,13 @@ import json, sys
 from pathlib import Path
 try:
     raw = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
-    print(json.loads(raw).get("name", "") if raw else "")
+    rec = json.loads(raw) if raw else {}
+    # .lead sits on the board; only a record signed with the board key names the lead.
+    if rec.get("sig_status") != "valid":
+        print(f"pi_worker.sh: WARNING: lead record sig={rec.get('sig_status')}; ignoring it", file=sys.stderr)
+        print("")
+    else:
+        print(rec.get("name", ""))
 except Exception as exc:
     print(f"pi_worker.sh: WARNING: corrupt .lead JSON: {exc}", file=sys.stderr)
     print("")
@@ -218,11 +230,22 @@ PY
   python3 -B "$COMM_PY" --root "$ROOT" read --topic "$TOPIC" --to "$NAME" --json >"$MSGS_FILE"
 
   python3 -B - "$LEAD_NAME" "$CURSOR" "$MSGS_FILE" "$PROMPT_FILE" "$IDS_FILE" "$META_FILE" \
-    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" <<'PY'
+    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" "$MAX_AGE" <<'PY'
 import json, os, secrets, sys
+from datetime import datetime
 from pathlib import Path
 
-lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s = sys.argv[1:12]
+lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s, max_age_s = sys.argv[1:13]
+max_age = float(max_age_s)
+
+
+def too_old(ts):
+    # Signed but stale: a replayed old handoff or shutdown must not act now.
+    try:
+        when = datetime.fromisoformat(ts)
+        return when.tzinfo is None or (datetime.now().astimezone() - when).total_seconds() > max_age
+    except (TypeError, ValueError):
+        return True
 has_bash = has_bash_s == "1"
 cur = Path(cur_s)
 seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
@@ -243,6 +266,9 @@ for m in unseen:
     if sig != "valid":
         # Sender names are claims; only a valid board-key signature makes "lead" or "human" mean anything.
         ignored.append(f"{mid} (sig={sig})")
+        continue
+    if too_old(m.get("ts")):
+        ignored.append(f"{mid} (older than {int(max_age)}s)")
         continue
     if mtype == "shutdown" and sender and sender in (lead, "human"):
         shutdown_sender = sender
@@ -363,11 +389,19 @@ PY
         echo "pi_worker.sh: pi exited with code $PI_RC; posting blocker to human" >&2
         post_blocker "pi exited with code $PI_RC while processing handoff $LAST_ID.${ERR_SNIP:+$'\n\nstderr:\n'$ERR_SNIP}" "$LAST_ID"
       elif [[ "$HAS_BASH" != "1" ]]; then
-        python3 -B - "$PI_OUT" "$TMP_DIR/reply_body.txt" <<'PY'
+        set +e
+        python3 -B - "$PI_OUT" "$TMP_DIR/reply_body.txt" "$KEY_FILE" <<'PY'
 import sys
 from pathlib import Path
 
 raw = Path(sys.argv[1]).read_bytes()
+# A relayed instruction can make pi print the board key; never post anything that carries it.
+try:
+    key_hex = Path(sys.argv[3]).read_text(encoding="ascii").strip().lower()
+except OSError:
+    key_hex = ""
+if key_hex and key_hex.encode("ascii") in raw.lower():
+    sys.exit(3)
 limit = 59000
 if not raw.strip():
     out = b"(empty response from pi)\n"
@@ -377,6 +411,16 @@ else:
     out = raw
 Path(sys.argv[2]).write_bytes(out)
 PY
+        SCAN_RC=$?
+        set -e
+        if [[ "$SCAN_RC" -eq 3 ]]; then
+          echo "pi_worker.sh: pi output contained the board key; not posting it" >&2
+          post_blocker "pi output for handoff $LAST_ID contained the board key and was withheld; rotate the key." "$LAST_ID"
+          python3 -B "$COMM_PY" --root "$ROOT" roster --topic "$TOPIC" --name "$NAME" --state waiting --role member
+          advance_cursor "$IDS_FILE"
+          [[ "$ONCE" == "1" ]] && exit 0
+          continue
+        fi
         set +e
         python3 -B "$COMM_PY" --root "$ROOT" post \
           --topic "$TOPIC" --from "$NAME" --to "$LEAD_NAME" \

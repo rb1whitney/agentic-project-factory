@@ -10,10 +10,12 @@ skill symlinks (.agent/skills/* -> .claude/skills, .agents/skills). Everything
 outside .agent/ is a generated build artifact; .agent/ is the only source.
 """
 
+import difflib
 import json
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -600,6 +602,23 @@ def render_global_prompt(src=GLOBAL_PROMPT_SRC):
     return f"{GLOBAL_PROMPT_BANNER}\n\n{src.read_text(encoding='utf-8').lstrip()}"
 
 
+def _exclusive_backup(dest, text):
+    """Write text to a new dest.bak-<stamp>[-n]; never through an existing file or symlink."""
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+    for n in range(1000):
+        backup = dest.with_name(f"{dest.name}.bak-{stamp}" + (f"-{n}" if n else ""))
+        try:
+            fd = os.open(backup, flags, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        return backup
+    print(f"Error: could not create a backup name for {dest}", file=sys.stderr)
+    sys.exit(1)
+
+
 def hydrate_global_prompt(dry_run=False, check=False, targets=None, src=GLOBAL_PROMPT_SRC):
     """Project the canonical global prompt into each harness's home dir.
 
@@ -623,6 +642,9 @@ def hydrate_global_prompt(dry_run=False, check=False, targets=None, src=GLOBAL_P
             continue
         if dry_run:
             print(f"[dry-run] would write {dest} ({len(rendered)} bytes)")
+            sys.stdout.writelines(difflib.unified_diff(
+                (current or "").splitlines(keepends=True), rendered.splitlines(keepends=True),
+                fromfile=str(dest), tofile=f"{src} (rendered)"))
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.is_symlink():
@@ -630,17 +652,17 @@ def hydrate_global_prompt(dry_run=False, check=False, targets=None, src=GLOBAL_P
             print(f"Replacing symlink {dest} -> {os.readlink(dest)}")
             dest.unlink()
         elif current is not None and not current.startswith(GLOBAL_PROMPT_MARK):
-            stamp = time.strftime("%Y%m%dT%H%M%S")
-            backup = dest.with_name(f"{dest.name}.bak-{stamp}")
-            n = 1
-            while backup.exists():
-                backup = dest.with_name(f"{dest.name}.bak-{stamp}-{n}")
-                n += 1
-            backup.write_text(current, encoding="utf-8")
+            backup = _exclusive_backup(dest, current)
             print(f"Backed up unmanaged {dest} -> {backup}")
-        tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
-        tmp.write_text(rendered, encoding="utf-8")
-        os.replace(tmp, dest)
+        # mkstemp creates a fresh name with O_EXCL, so a planted symlink cannot catch the write.
+        fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(rendered)
+            os.replace(tmp, dest)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
         print(f"Hydrated global prompt -> {dest}")
     return drift
 
@@ -659,15 +681,19 @@ def main():
         sys.exit(1 if check_models(load_map(), write="--write" in sys.argv) else 0)
 
     if target == "global-prompt":
+        # Writes into every harness's home config: preview by default, change only on --write.
         check = "--check" in sys.argv
-        drift = hydrate_global_prompt(dry_run="--dry-run" in sys.argv, check=check)
+        write = "--write" in sys.argv and not check
+        drift = hydrate_global_prompt(dry_run=not write and not check, check=check)
+        if drift and not write and not check:
+            print("Preview only; re-run with --write to apply.")
         sys.exit(1 if check and drift else 0)
 
     valid_targets = ["claude", "antigravity", "codex", "pi", "all"]
     if target not in valid_targets:
         print(
             "Usage: python3 scripts/hydrate.py "
-            "[claude | antigravity | codex | pi | all | models [--write] | global-prompt [--dry-run|--check]]"
+            "[claude | antigravity | codex | pi | all | models [--write] | global-prompt [--write|--check]]"
             " [--provider=native|openrouter]",
             file=sys.stderr,
         )

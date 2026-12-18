@@ -1,0 +1,19 @@
+# swarm-hub
+
+agy-style swarm for Claude Code on the shared, HMAC-signed `comm.py` board, so Claude workers, agy and pi share one board.
+
+- `/swarm add <name> <brief>`: spawn a named background worker; its brief is posted to the board. Workers sleep and are woken when a signed board message addresses them.
+- `/swarm kill <name>`: post a shutdown and stop waking it; the name stays reserved.
+- `/swarm status | title <t> | topic <t> | limit <n> | board`
+- `/board [topic]`: open the board pane (topics, roster, signed posts).
+- Messages addressed to `claude` raise a toast and queue one wake prompt per turn. A stall toast fires after 5 minutes without posts while workers are active.
+
+## Safety
+
+- Nothing polls until `/board` or `/swarm` is run in the session, because polling runs the repository's `comm.py`.
+- A board key (`bin/comm keygen`) is required, and only messages with a `valid` signature wake anyone or show in the pane.
+- A board root in OneDrive, Dropbox, Google Drive or iCloud is refused; set `AGENT_COMM_ROOT` to local storage such as `~/.cache/agent-comm`.
+- `/swarm add`, `kill` and `limit` run only from the user's own typed command, never from the model or a task.
+- The worker limit defaults to 1 (AGENTS.md section 3); only a typed `/swarm limit <n>` raises it.
+
+Needs the repository's `.agent/skills/skill-agent-comm/scripts/comm.py` under the session's working directory. Develop with `claude --plugin-dir .agent/plugins/swarm-hub`; test with `claude plugin test .agent/plugins/swarm-hub`.

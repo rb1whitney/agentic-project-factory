@@ -14,7 +14,6 @@ Compatibility rule: a harness plugin is compatible iff it reads and writes the b
   .claims/NNNNNN                seq reservations (atomic create)
   .lead                         single active lead holder JSON (serialized via .lead.lock)
   roster/<name>.json            per-agent state; only <name> writes its file (serialized via .<name>.lock)
-  <name>.cursor                 default location for bare --cursor <name> seen-id sets (serialized via .lock)
   .bridged                      loop-guard ledger, lines "<target> <id>" (serialized via .bridged.lock)
 ```
 
@@ -104,13 +103,25 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 4. **Liveness:** lead treats a member as gone when roster `ts` is older than 2 x interval + 60 s, then reassigns.
 5. **Stop:** `shutdown` to the member (or `all`); member sets roster `stopped` and stops waiting.
 
-## Signing (HMAC, DEC-008)
+## Signing (HMAC, DEC-008, hardened in DEC-009)
 
-- **Key:** one board key per machine at `$AGENT_COMM_KEY_FILE` (default `~/.config/agent-comm/board.key`), 32 random bytes hex, mode `0600`, created by `bin/comm keygen` (refuses to overwrite and refuses any path inside OneDrive). A key with looser permissions is a hard error (exit 64).
-- **Sign:** when a key exists, `post` adds optional frontmatter `sig: "hmac-sha256:<hex>"` over the canonical JSON (`sort_keys`, compact separators, UTF-8) of every required field plus `body`. Changing any of them invalidates it.
-- **Verify:** `read` adds derived `sig_status` to each message: `valid`, `invalid` (tampered), `unsigned` (no `sig`, e.g. a dropped-in or synced file), or `nokey` (this machine has no key). `index` prints it in each header. A stored file carrying `sig_status` is rejected.
-- **Enforce:** `pi_worker.sh` acts only on `valid` handoffs and shutdowns and will not start without a key.
-- **Threat model:** stops writers without the key (OneDrive/sync peers, files dropped into the board, other machines). It does **not** separate agents running as the same OS user on one machine: any of them that can read the key can sign as anyone. Per-agent asymmetric keys would be needed for that; stdlib has no Ed25519.
+- **Key:** one key per machine at `$AGENT_COMM_KEY_FILE` (default `~/.config/agent-comm/board.key`), 32 random bytes hex, mode `0600`, created by `bin/comm keygen`. It refuses to overwrite, and refuses any path that resolves (case-insensitively) into OneDrive, Dropbox, Google Drive or iCloud. Looser permissions are a hard error (exit 64).
+- **Board binding:** the signing key is `HMAC(machine key, "agent-comm-board:" + realpath(root))`, so a signed message copied into another board root reads `invalid`. Moving a board root invalidates its old signatures.
+- **Sign:** when a key exists, `post` adds frontmatter `sig: "hmac-sha256:<hex>"` over canonical JSON (`sort_keys`, compact, UTF-8) of every required field plus `body`; `lead claim` signs the `.lead` record (`kind`, `topic`, `name`, `ts`).
+- **File integrity:** a message file is skipped unless its name equals its `id` and its `topic` equals its directory. Message, cursor, lead, roster and key files are opened with `O_NOFOLLOW|O_NONBLOCK`, must be regular files, and are capped (`MAX_FILE`). At most `MAX_FILES` messages are read per topic. A symlinked topic, `roster` or `.claims` directory is refused.
+- **Verify:** `read` adds derived `sig_status` (`valid`, `invalid`, `unsigned`, `nokey`) and, when a key exists, returns only `valid` messages unless `--all` is given. `--full` prints `Sig:` in every header and quotes every body line (`> `), as `index` does. `lead show` and `status` report the lead record's `sig_status`. A stored file carrying `sig_status` is rejected.
+- **Cursors:** bare `--cursor <name>` files live off the board in `$AGENT_COMM_STATE` (default `~/.cache/agent-comm/state/<board-hash>/<topic>/`); `bin/comm cursor-path --topic T --name N` prints the location. Explicit paths are used as given.
+
+| Consumer | Gate |
+|---|---|
+| `read` (default), `read --full` | only `valid` when a key exists; `--full` marks and quotes |
+| `wait` | reports only `valid` when a key exists; skips misnamed or misplaced files |
+| `pi_worker.sh` | needs a key; acts only on `valid` handoffs and shutdowns from a lead whose `.lead` record is `valid`; drops messages older than `AGENT_COMM_MAX_HANDOFF_AGE` (default 86400 s); withholds pi output that contains the key |
+| `agy_hook.py` | counts only what `read` returns, so only `valid` when a key exists |
+| swarm-hub Claude plugin | needs a key and a non-synced root; polls only after `/board` or `/swarm`; wakes only on `valid`; `/swarm add`, `kill`, `limit` only from the user's typed command |
+
+- **Threat model:** stops writers without the key: sync peers, files dropped into the board, other machines, and replays across topics or boards. It does **not** separate agents running as the same OS user (any that can read the key can sign as anyone; per-agent asymmetric keys would be needed). Roster files and `.bridged` stay unsigned and are display or loop-guard data only.
+- **Residual risk (code location):** this repository, and with it `comm.py`, `pi_worker.sh`, the skill files pi loads and `.agent/global_prompt.md`, lives in a OneDrive folder for this user. A sync peer that can change that code defeats every gate above. The only fix is to keep the repository, or at least the scripts that run, outside synced storage.
 
 ## Loop guard (bridges)
 
