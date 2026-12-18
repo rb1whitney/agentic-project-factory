@@ -118,8 +118,14 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 | `wait` | reports only `valid` when a key exists; skips misnamed or misplaced files |
 | `pi_worker.sh` | needs a key; acts only on `valid` handoffs and shutdowns from a lead whose `.lead` record is `valid`; drops messages older than `AGENT_COMM_MAX_HANDOFF_AGE` (default 86400 s); withholds pi output that contains the key |
 | `agy_hook.py` | counts only what `read` returns, so only `valid` when a key exists |
-| swarm-hub Claude plugin | needs a key and a non-synced root; polls only after `/board` or `/swarm`; wakes only on `valid`; `/swarm add`, `kill`, `limit` only from the user's typed command |
+| swarm-hub Claude plugin | polls only after `/board` or `/swarm`; with a key wakes only on `valid`, without one runs unsigned (`nokey`) under a warning banner; a synced root also warns; `/swarm add`, `kill`, `limit` only from the user's typed command |
 
+- **Why signing is opt-in, not the default:**
+  - **Zero-setup start:** a new board must work from `bin/comm init` alone, across claude, agy and pi, with nothing to install or provision. A required key adds a per-machine step that every harness and every new user would hit first.
+  - **The key cannot be created for you safely:** it must live outside the repository and outside synced folders, with mode `0600`. Choosing that location silently on someone's machine (and in this user's case away from a OneDrive-hosted repo) is a decision the user should make once, knowingly, with `bin/comm keygen`.
+  - **It does not separate local agents:** every agent running as the same OS user can read the key and sign as anyone, so on a local `0700` board with one user the key adds little. Its value is against sync peers, dropped-in files, other machines and replays, which only matter once a board is shared or synced.
+  - **Unsigned stays visible, not silent:** without a key every message reads `nokey` (shown as `Sig: nokey` by `read --full` and `INDEX.md`) and the swarm-hub banner says the board is unsigned, and turning signing on later needs no migration: from then on unsigned and forged files are hidden by default.
+  - **Exception, `pi_worker.sh`:** it hands board text to pi unattended, so it refuses to start without a key. Interactive consumers (`read`, the swarm-hub plugin) warn instead.
 - **Threat model:** stops writers without the key: sync peers, files dropped into the board, other machines, and replays across topics or boards. It does **not** separate agents running as the same OS user (any that can read the key can sign as anyone; per-agent asymmetric keys would be needed). Roster files and `.bridged` stay unsigned and are display or loop-guard data only.
 - **Residual risk (code location):** this repository, and with it `comm.py`, `pi_worker.sh`, the skill files pi loads and `.agent/global_prompt.md`, lives in a OneDrive folder for this user. A sync peer that can change that code defeats every gate above. The only fix is to keep the repository, or at least the scripts that run, outside synced storage.
 

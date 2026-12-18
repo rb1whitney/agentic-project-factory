@@ -166,21 +166,31 @@ test('spawn, kill and limit refuse any origin but the user typing', async ($, on
   expect(board.spawns.length).toBe(0)
 })
 
-test('without a board key nothing is spawned or delivered', async ($, on) => {
+test('without a board key the swarm still works and the banner warns', async ($, on) => {
   const { board, clock } = await start($, on, { hasKey: false })
-  expect((await swarm($, 'add alpha task')).text).toMatch(/no board key/)
-  board.add('agy', ['claude'], 'done', 'x')
+  expect((await swarm($, 'add alpha task')).text).toMatch(/added alpha/)
   await clock.advance(3000)
-  board.add('agy', ['claude'], 'done', 'y')
+  board.add('agy', ['claude'], 'done', 'x', 'nokey')
   await clock.advance(3000)
-  expect(board.spawns.length).toBe(0)
+  expect(board.prompts.length).toBe(1)
+  const band = await $.ui.render({ component: 'AbovePrompt', requestId: 'band', props: { hasSurvey: false }, surface: 'terminal' } as never)
+  expect(JSON.stringify(band)).toMatch(/unsigned board/)
+})
+
+test('with a key, unsigned messages still wake nobody', async ($, on) => {
+  const { board, clock } = await start($, on)
+  await boardCmd($)
+  await clock.advance(3000)
+  board.add('agy', ['claude'], 'done', 'forged', 'unsigned')
+  await clock.advance(3000)
   expect(board.prompts.length).toBe(0)
 })
 
-test('a synced board root is refused', async ($, on) => {
+test('a synced board root works with a warning', async ($, on) => {
   const { board } = await start($, on, { env: { HOME: '/home/u', AGENT_COMM_ROOT: '/mnt/d/ONEDRIVE/board' } })
-  expect((await swarm($, 'add alpha task')).text).toMatch(/synced folder/)
-  expect(board.spawns.length).toBe(0)
+  expect((await swarm($, 'add alpha task')).text).toMatch(/added alpha/)
+  expect(board.spawns.length).toBe(1)
+  expect((await boardCmd($)).text).toMatch(/synced folder/)
 })
 
 test('nothing polls until the user opens the board or swarm', async ($, on) => {

@@ -10,6 +10,7 @@ export type SwarmBoard = {
   topics: SwarmTopicRow[]
   agentStatus: Record<string, string>
   error: string
+  warning: string
   updatedAt: number
 }
 export type SwarmSettings = { topic: string; title: string; limit: number; isActive: boolean }
@@ -21,6 +22,7 @@ declare module 'claude-code' {
       workers: Shaped<SwarmWorker[]>
       board: Shaped<SwarmBoard>
       seen: Shaped<Record<string, string[]>>
+      isWarningHidden: boolean
     }
   }
 }

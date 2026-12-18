@@ -11,8 +11,8 @@ agy-style swarm for Claude Code on the shared, HMAC-signed `comm.py` board, so C
 ## Safety
 
 - Nothing polls until `/board` or `/swarm` is run in the session, because polling runs the repository's `comm.py`.
-- A board key (`bin/comm keygen`) is required, and only messages with a `valid` signature wake anyone or show in the pane.
-- A board root in OneDrive, Dropbox, Google Drive or iCloud is refused; set `AGENT_COMM_ROOT` to local storage such as `~/.cache/agent-comm`.
+- Signing is opt-in. Without a board key the swarm works on unsigned messages and a banner above the prompt says so; `bin/comm keygen` turns signing on, after which only messages with a `valid` signature wake anyone or show in the pane.
+- A board root in OneDrive, Dropbox, Google Drive or iCloud also raises the banner; `AGENT_COMM_ROOT=~/.cache/agent-comm` keeps the board local. The banner's Hide button dismisses it for the session.
 - `/swarm add`, `kill` and `limit` run only from the user's own typed command, never from the model or a task.
 - The worker limit defaults to 1 (AGENTS.md section 3); only a typed `/swarm limit <n>` raises it.
 
