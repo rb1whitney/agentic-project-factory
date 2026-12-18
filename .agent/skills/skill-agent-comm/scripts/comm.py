@@ -5,10 +5,14 @@ Sole reader/writer of the board. Stdlib only so every harness runs identical
 code. Spec: ../references/protocol.md. Schema: ../schema/message.schema.json.
 """
 import argparse
+import hashlib
+import hmac
 import json
 import math
 import os
 import re
+import secrets
+import stat
 import sys
 import tempfile
 import time
@@ -32,11 +36,23 @@ NAME_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,31}\Z")
 TOPIC_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
 ID_RE = re.compile(r"\A[0-9]{3,}-[a-z][a-z0-9_-]{0,31}\Z")
 MSG_GLOB = "[0-9]*.md"
+OPTIONAL = ("sig",)
+DERIVED = ("sig_status",)  # added by read, never stored
+SIG_PREFIX = "hmac-sha256:"
+SIG_RE = re.compile(r"\Ahmac-sha256:[0-9a-f]{64}\Z")
+DEFAULT_KEY_FILE = "~/.config/agent-comm/board.key"
+DEFAULT_STATE_DIR = "~/.cache/agent-comm/state"
+MAX_FILE = MAX_BODY + 8192
+MAX_FILES = 20000
+CLAIM_RE = re.compile(r"\A[0-9]{1,12}\Z")
+SYNC_MARKERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
 
 HELP_EPILOG = """environment variables:
   AGENT_COMM_ROOT   board root directory (default: .agent/comm)
   AGENT_COMM_LOCK   seq claim lock strategy: excl (default) or mkdir
   AGENT_COMM_INDEX  optional extra path updated with INDEX.md on every post
+  AGENT_COMM_KEY_FILE  HMAC board key (default: ~/.config/agent-comm/board.key)
+  AGENT_COMM_STATE  consumer cursor dir, kept off the board (default: ~/.cache/agent-comm/state)
 
 exit codes:
   0   ok (or bridge-ack --check: forward)
@@ -123,13 +139,35 @@ def _file_lock(lock_path, timeout=LOCK_TIMEOUT, stale=LOCK_STALE):
             pass
 
 
+def _read_regular(path, limit=MAX_FILE):
+    """Read a regular file without following a symlink or blocking on a FIFO, capped at limit bytes."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        st = os.fstat(fd)
+        _check(stat.S_ISREG(st.st_mode), f"{Path(path).name} is not a regular file")
+        _check(st.st_size <= limit, f"{Path(path).name} exceeds {limit} bytes")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            raw = f.read(limit + 1)
+    finally:
+        os.close(fd)
+    _check(len(raw) <= limit, f"{Path(path).name} exceeds {limit} bytes")
+    return raw.decode("utf-8")
+
+
+def _is_synced(path):
+    # Case-insensitive on the resolved path: DrvFs paths match any case and a symlink can hide the target.
+    return any(mark in str(Path(path).expanduser().resolve()).lower() for mark in SYNC_MARKERS)
+
+
 def _read_json(path, retries=5):
     """Read a JSON file with bounded retry on transient decode races."""
     for i in range(retries):
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            return json.loads(_read_regular(path))
         except FileNotFoundError:
             return None
+        except OSError as e:
+            raise CommError(f"unreadable {path.name}: {e}") from e
         except (json.JSONDecodeError, UnicodeDecodeError) as e:
             if i == retries - 1:
                 raise CommError(f"corrupt JSON in {path.name}: {e}") from e
@@ -138,8 +176,9 @@ def _read_json(path, retries=5):
 
 
 def validate(m):
-    keys = set(m) - {"body"}
+    keys = set(m) - {"body"} - set(OPTIONAL) - set(DERIVED)
     _check(keys == set(REQUIRED), f"frontmatter keys mismatch: {sorted(keys ^ set(REQUIRED))}")
+    _check("sig" not in m or _match(SIG_RE, m["sig"]), "invalid sig")
     _check(m["schema"] == SCHEMA_VERSION, f"unsupported schema {m['schema']!r}")
     seq = m["seq"]
     _check(isinstance(seq, int) and not isinstance(seq, bool) and seq >= 1, "seq must be int >= 1")
@@ -163,15 +202,35 @@ def validate(m):
 
 def _topic_dir(root, topic):
     _check(_match(TOPIC_RE, topic or ""), f"invalid topic {topic!r}")
-    return Path(root) / topic
+    tdir = Path(root) / topic
+    # A planted symlink would redirect every board write (messages, INDEX.md, roster) anywhere.
+    for d in (tdir, tdir / "roster", tdir / ".claims"):
+        _check(not d.is_symlink(), f"refusing symlinked board directory {d}")
+    return tdir
+
+
+def _state_dir(tdir):
+    """Per-board, per-topic consumer state outside the board, so board writers cannot edit cursors."""
+    base = Path(os.path.expanduser(os.environ.get("AGENT_COMM_STATE", DEFAULT_STATE_DIR)))
+    board = hashlib.sha256(str(tdir.parent.resolve()).encode("utf-8")).hexdigest()[:16]
+    return base / board / tdir.name
 
 
 def _resolve_cursor(tdir, cursor):
-    """Resolve bare cursor names inside the topic dir instead of CWD."""
+    """Bare cursor names live in the state dir, off the board; explicit paths are used as given."""
     if cursor not in (".", "..") and "/" not in cursor and "\\" not in cursor:
         fname = cursor if cursor.endswith(".cursor") else f"{cursor}.cursor"
-        return tdir / fname
+        return _state_dir(tdir) / fname
     return Path(cursor)
+
+
+def _read_cursor(cur):
+    try:
+        return set(_read_regular(cur).split())
+    except FileNotFoundError:
+        return set()
+    except OSError as e:
+        raise CommError(f"unreadable cursor {cur}: {e}") from e
 
 
 def _validate_archive(archive):
@@ -253,7 +312,7 @@ def _claim(tdir):
     _mkdir(claims)
     strategy = os.environ.get("AGENT_COMM_LOCK", "excl")
     _check(strategy in ("excl", "mkdir"), f"invalid AGENT_COMM_LOCK {strategy!r}")
-    taken = [int(p.name) for p in claims.iterdir() if p.name.isdigit()]
+    taken = [int(p.name) for p in claims.iterdir() if CLAIM_RE.fullmatch(p.name)]
     seq = max(taken, default=0) + 1
     for _ in range(10_000):
         path = claims / f"{seq:06d}"
@@ -269,8 +328,85 @@ def _claim(tdir):
     raise CommError("could not claim a sequence number")
 
 
+def _key_path():
+    return Path(os.path.expanduser(os.environ.get("AGENT_COMM_KEY_FILE", DEFAULT_KEY_FILE)))
+
+
+def _check_key_location(path):
+    # The key is what a synced or dropped-in file lacks; storing it where the board syncs defeats it.
+    _check(not _is_synced(path), f"refusing key path inside a synced folder (OneDrive etc.): {path}")
+
+
+def load_key():
+    """Board HMAC key, or None when no key is configured. Loose permissions are an error."""
+    path = _key_path()
+    if not path.exists():
+        return None
+    _check_key_location(path)
+    _check(path.stat().st_mode & 0o077 == 0, f"key file {path} must be mode 0600")
+    try:
+        key = bytes.fromhex(_read_regular(path, 4096).strip())
+    except (ValueError, UnicodeDecodeError, OSError) as e:
+        raise CommError(f"unreadable key file {path}: {e}") from e
+    _check(len(key) >= 32, f"key file {path} holds fewer than 32 bytes")
+    return key
+
+
+def board_key(root):
+    """The machine key bound to one board root, so a signed message replayed into another board fails."""
+    key = load_key()
+    if key is None:
+        return None
+    return hmac.new(key, b"agent-comm-board:" + str(Path(root).resolve()).encode("utf-8"), hashlib.sha256).digest()
+
+
+def keygen():
+    path = _key_path()
+    _check_key_location(path)
+    _check(not path.exists(), f"key already exists: {path} (remove it yourself to rotate)")
+    _mkdir(path.parent)
+    os.chmod(path.parent, 0o700)
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "w", encoding="ascii") as f:
+        f.write(secrets.token_hex(32) + "\n")
+    return path
+
+
+def _canonical(m):
+    fields = {k: m[k] for k in REQUIRED}
+    fields["body"] = m["body"]
+    return json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def sign(key, m):
+    return SIG_PREFIX + hmac.new(key, _canonical(m), hashlib.sha256).hexdigest()
+
+
+def sig_status(key, m):
+    """valid | invalid | unsigned | nokey. Only "valid" proves a key holder wrote this exact message."""
+    if key is None:
+        return "nokey"
+    if "sig" not in m:
+        return "unsigned"
+    return "valid" if hmac.compare_digest(m["sig"], sign(key, m)) else "invalid"
+
+
+def _lead_sig(key, topic, rec):
+    payload = json.dumps({"kind": "lead", "topic": topic, "name": rec.get("name"), "ts": rec.get("ts")},
+                         sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return SIG_PREFIX + hmac.new(key, payload, hashlib.sha256).hexdigest()
+
+
+def lead_sig_status(key, topic, rec):
+    if key is None:
+        return "nokey"
+    if not isinstance(rec, dict) or not isinstance(rec.get("sig"), str):
+        return "unsigned"
+    return "valid" if hmac.compare_digest(rec["sig"], _lead_sig(key, topic, rec)) else "invalid"
+
+
 def _dump(m):
-    head = "\n".join(f"{k}: {json.dumps(m[k])}" for k in REQUIRED)
+    head = "\n".join(f"{k}: {json.dumps(m[k])}" for k in (*REQUIRED, *(k for k in OPTIONAL if k in m)))
     return f"---\n{head}\n---\n{m['body']}"
 
 
@@ -283,6 +419,7 @@ def parse(text):
         k, colon, v = line.partition(": ")
         _check(colon, f"malformed frontmatter line: {line!r}")
         m[k] = json.loads(v)
+    _check(not set(m) & set(DERIVED), f"stored message may not carry derived keys {DERIVED}")
     m["body"] = body
     validate(m)
     return m
@@ -292,14 +429,28 @@ def messages(tdir, skip_ids=None):
     if not tdir.is_dir():
         return []
     out = []
-    for p in tdir.glob(MSG_GLOB):
+    paths = sorted(tdir.glob(MSG_GLOB))
+    if len(paths) > MAX_FILES:
+        print(f"comm.py: warning: {len(paths)} message files; reading the newest {MAX_FILES}", file=sys.stderr)
+        paths = paths[-MAX_FILES:]
+    for p in paths:
         if skip_ids and p.stem in skip_ids:
             continue
         try:
-            out.append(parse(p.read_text(encoding="utf-8")))
+            m = parse(_read_regular(p))
+            # A file must be what it claims: its own name and its own topic. A copy that is not
+            # (renamed, or replayed from another topic) is skipped, never shown or reported.
+            _check(p.stem == m["id"], f"file name does not match id {m['id']!r}")
+            _check(m["topic"] == tdir.name, f"topic {m['topic']!r} does not match directory")
+            out.append(m)
         except (CommError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as e:
             print(f"comm.py: warning: skipping corrupt message {p.name}: {e}", file=sys.stderr)
     return sorted(out, key=lambda m: m["seq"])
+
+
+def trusted(key, m):
+    """With a key, only valid signatures are trusted; without one the board is local-trust only."""
+    return key is None or sig_status(key, m) == "valid"
 
 
 def addressed(m, name):
@@ -324,9 +475,12 @@ def post(root, topic, frm, to, typ, body, reply_to=None, origin=None):
         "body": body,
     }
     validate({**m, "seq": 1, "id": f"001-{frm}"})  # reject bad input before claiming a seq
+    key = board_key(root)  # fail on a misconfigured key before claiming a seq
     _init_topic(tdir)
     seq = _claim(tdir)
     m.update(seq=seq, id=f"{seq:03d}-{frm}")
+    if key is not None:
+        m["sig"] = sign(key, m)
     _atomic_write(tdir / f"{m['id']}.md", _dump(m))
     return m["id"]
 
@@ -340,12 +494,15 @@ def index(tdir, topic, archive=None):
         f"Archive: [{archive}]({archive})" if archive else "",
         "",
     ]
+    key = board_key(tdir.parent)
     for m in messages(tdir):
         to = ", ".join("@" + n for n in m["to"])
         lines += [
-            f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}",
+            f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}"
+            f" | Sig: {sig_status(key, m)}",
             "",
-            m["body"].rstrip(),
+            # Blockquote every body line so no body can start a line with a forged "### [id]" header.
+            *[f"> {ln}".rstrip() for ln in m["body"].rstrip().splitlines()],
             "",
         ]
     return "\n".join(lines) + "\n"
@@ -353,6 +510,22 @@ def index(tdir, topic, archive=None):
 
 def _now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _age_seconds(ts_str):
+    """Seconds since an aware ISO-8601 ts, or None when it cannot be compared."""
+    try:
+        ts = datetime.fromisoformat(ts_str)
+    except (TypeError, ValueError):
+        return None
+    if ts.tzinfo is None:
+        return None
+    return (datetime.now().astimezone() - ts).total_seconds()
+
+
+def _printable(text, limit=512):
+    """Strip control characters (incl. ANSI/OSC escapes' ESC) from unsigned text shown to people or models."""
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", "", str(text))[:limit]
 
 
 def _format_age(ts_str):
@@ -421,17 +594,17 @@ def wait(tdir, name, interval, timeout, follow, cursor=None, heartbeat=None):
     # With a cursor, "seen" is what the consumer already read, so messages that
     # landed between its last read and this re-arm are still reported.
     if cursor:
-        cur = _resolve_cursor(tdir, cursor)
-        seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
+        seen = _read_cursor(_resolve_cursor(tdir, cursor))
     else:
         seen = {m["id"] for m in messages(tdir)}
+    key = board_key(tdir.parent)
     deadline = time.monotonic() + timeout if timeout else None
     while True:
         if heartbeat:
             write_roster(tdir, heartbeat)
         for m in messages(tdir, skip_ids=seen):
             seen.add(m["id"])
-            if addressed(m, name):
+            if addressed(m, name) and trusted(key, m):
                 print(f"NEW {m['id']} from={m['from']} type={m['type']}", flush=True)
                 if not follow:
                     return 0
@@ -461,9 +634,19 @@ def lead(tdir, action, name=None, stale_after=None):
             f"stale_after must be finite and > 0: {stale_after!r}",
         )
     path = tdir / ".lead"
+    key = board_key(tdir.parent)
+
+    def _new(n):
+        rec = {"name": n, "ts": _now()}
+        if key is not None:
+            rec["sig"] = _lead_sig(key, tdir.name, rec)
+        return rec
+
     if action == "show":
         holder = _read_json(path)
-        return (0, holder) if holder else (1, None)
+        if not isinstance(holder, dict):
+            return 1, None
+        return 0, {**holder, "sig_status": lead_sig_status(key, tdir.name, holder)}
     _name(name, "name")
     if action == "release":
         if not tdir.is_dir():
@@ -478,7 +661,7 @@ def lead(tdir, action, name=None, stale_after=None):
     with _file_lock(tdir / ".lead.lock"):
         holder = _read_json(path)
         if not isinstance(holder, dict):
-            rec = {"name": name, "ts": _now()}
+            rec = _new(name)
             _atomic_write(path, json.dumps(rec) + "\n")
             return 0, rec
         if holder.get("name") == name:
@@ -495,10 +678,14 @@ def lead(tdir, action, name=None, stale_after=None):
                     last = rrec["ts"]
             except CommError as e:
                 print(f"comm.py: warning: {e}; using .lead timestamp", file=sys.stderr)
-        age = (datetime.now().astimezone() - datetime.fromisoformat(last)).total_seconds()
-        if age <= stale_after:
+        age = _age_seconds(last)
+        if age is None:
+            # Liveness unreadable (missing, malformed or naive ts): the claimer asked for a
+            # staleness bound, and a holder that cannot prove it is alive does not meet it.
+            print(f"comm.py: warning: unreadable lead ts {last!r}; treating holder as stale", file=sys.stderr)
+        elif age <= stale_after:
             return 1, holder
-        rec = {"name": name, "ts": _now()}
+        rec = _new(name)
         _atomic_write(path, json.dumps(rec) + "\n")
         return 0, rec
 
@@ -521,15 +708,25 @@ def status(tdir, topic):
                 continue
             if not isinstance(rec, dict):
                 continue
+            # Roster files are unsigned and shown to models: keep only well-formed, printable values.
+            owned = rec.get("owned", [])
+            if not isinstance(owned, list):
+                owned = []
             roster.append({
-                "name": rec.get("name", rp.stem),
-                "role": rec.get("role", "peer"),
-                "state": rec.get("state", "unknown"),
-                "ts": rec.get("ts"),
+                "name": rp.stem if not _match(NAME_RE, rec.get("name")) else rec["name"],
+                "role": rec.get("role") if rec.get("role") in ROLES else "peer",
+                "state": rec.get("state") if rec.get("state") in STATES else "unknown",
+                "ts": rec.get("ts") if isinstance(rec.get("ts"), str) else None,
                 "age": _format_age(rec.get("ts")),
-                "owned": rec.get("owned", []),
+                "owned": [_printable(o) for o in owned if isinstance(o, str)][:MAX_OWNED],
             })
     msgs = messages(tdir)
+    key = board_key(tdir.parent)
+    if isinstance(holder, dict) and _match(NAME_RE, holder.get("name")):
+        holder = {"name": holder["name"], "ts": holder.get("ts"),
+                  "sig_status": lead_sig_status(key, tdir.name, holder)}
+    else:
+        holder = None
     return {
         "topic": topic,
         "lead": holder,
@@ -604,7 +801,9 @@ def main(argv=None):
             p.add_argument("--to", help="only messages addressed to this name (includes 'all')")
             p.add_argument("--since", type=int, default=0, help="only messages with seq > SINCE")
             p.add_argument("--json", action="store_true", help="output JSON array")
-            p.add_argument("--full", action="store_true", help="print full markdown message bodies")
+            p.add_argument("--full", action="store_true", help="print full markdown message bodies (quoted)")
+            p.add_argument("--all", action="store_true",
+                           help="also show unsigned/invalid messages when a key exists (marked by Sig)")
             p.add_argument("--from", dest="frm", help="only messages from this name")
             p.add_argument(
                 "--cursor",
@@ -648,11 +847,23 @@ def main(argv=None):
                 type=float,
                 help="seconds (> 0, finite) of holder roster silence before takeover",
             )
+    cp = sub.add_parser("cursor-path", help="print where a bare cursor name is stored (off the board)")
+    cp.add_argument("--topic", required=True)
+    cp.add_argument("--name", required=True)
+    sub.add_parser("keygen", help="create the board HMAC key (0600, outside OneDrive)",
+                   description="create the board HMAC key at $AGENT_COMM_KEY_FILE; refuses to overwrite")
     a = ap.parse_args(argv)
     try:
-        if "OneDrive" in str(Path(a.root).resolve()):
+        if a.cmd == "keygen":
+            print(keygen())
+            return 0
+        if a.cmd == "cursor-path":
+            _name(a.name, "name")
+            print(_resolve_cursor(_topic_dir(a.root, a.topic), a.name))
+            return 0
+        if _is_synced(a.root):
             print(
-                "comm.py: warning: board root is inside OneDrive; set AGENT_COMM_ROOT to local 0700 storage",
+                "comm.py: warning: board root is inside a synced folder; set AGENT_COMM_ROOT to local 0700 storage",
                 file=sys.stderr,
             )
         tdir = _topic_dir(a.root, a.topic)
@@ -673,15 +884,21 @@ def main(argv=None):
             except (OSError, CommError) as e:
                 print(f"comm.py: warning: failed to update INDEX.md: {e}", file=sys.stderr)
         elif a.cmd == "read":
+            key = board_key(a.root)  # before the cursor moves, so a key error loses nothing
             got = [
                 m for m in messages(tdir)
                 if m["seq"] > a.since and addressed(m, a.to) and (a.frm is None or m["from"] == a.frm)
             ]
+            for m in got:
+                m["sig_status"] = sig_status(key, m)
+            if not a.all:
+                # With a key, untrusted text never reaches a reader unless asked for by --all.
+                got = [m for m in got if m["sig_status"] in ("valid", "nokey")]
             if a.cursor and got:
                 # Seen-id set, not max seq: a lower seq can land after a higher one.
                 cur = _resolve_cursor(tdir, a.cursor)
                 with _file_lock(Path(f"{cur}.lock")):
-                    seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
+                    seen = _read_cursor(cur)
                     got = [m for m in got if m["id"] not in seen]
                     if got:
                         _mkdir(cur.parent)
@@ -691,15 +908,18 @@ def main(argv=None):
             elif a.full:
                 for m in got:
                     to = ", ".join("@" + n for n in m["to"])
-                    print(f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}")
+                    print(f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}"
+                          f" | Sig: {m['sig_status']}")
                     if m.get("reply_to"):
                         print(f"Reply-To: {m['reply_to']}")
                     print()
-                    print(m["body"].rstrip())
+                    # Quoted like index: a body line can never pass for a message header.
+                    for ln in m["body"].rstrip().splitlines():
+                        print(f"> {ln}".rstrip())
                     print()
             else:
                 for m in got:
-                    print(f"{m['id']} {m['from']} -> {','.join(m['to'])} [{m['type']}]")
+                    print(f"{m['id']} {m['from']} -> {','.join(m['to'])} [{m['type']}] sig={m['sig_status']}")
         elif a.cmd == "index":
             if a.archive is not None:
                 archive = _validate_archive(a.archive)

@@ -22,8 +22,13 @@ def _read_messages(repo: str, topic: str, cursor: Path | None) -> list[dict]:
     cmd = ["python3", "-B", str(COMM_PY), "read", "--topic", topic, "--to", "agy", "--json"]
     if cursor is not None:
         cmd.extend(["--cursor", str(cursor)])
-    raw = subprocess.check_output(cmd, cwd=repo, text=True)
-    return json.loads(raw) if raw.strip() else []
+    # Fail open: a board fault must never block or crash the agy session, so report and act as empty.
+    try:
+        raw = subprocess.check_output(cmd, cwd=repo, text=True, timeout=30)
+        return json.loads(raw) if raw.strip() else []
+    except (subprocess.SubprocessError, OSError, json.JSONDecodeError) as e:
+        print(f"agy_hook.py: warning: board read failed, continuing without board: {e}", file=sys.stderr)
+        return []
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,7 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     event = args[0]
 
     stdin_text = sys.stdin.read().strip()
-    ev = json.loads(stdin_text) if stdin_text else {}
+    try:
+        ev = json.loads(stdin_text) if stdin_text else {}
+    except json.JSONDecodeError as e:
+        print(f"agy_hook.py: warning: unreadable hook input: {e}", file=sys.stderr)
+        ev = {}
+    if not isinstance(ev, dict):
+        ev = {}
     repo = ev.get("cwd") or "."
     art = ev.get("artifactDirectoryPath") or repo
     cursor = Path(art) / "scratch" / "agy.cursor"

@@ -7,8 +7,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 cd "$REPO_ROOT"
 
-if [[ "$TARGET" != "claude" && "$TARGET" != "antigravity" && "$TARGET" != "codex" && "$TARGET" != "pi" && "$TARGET" != "all" && "$TARGET" != "models" ]]; then
-  echo "Error: Unknown target '$TARGET' (expected: claude | antigravity | codex | pi | all | models)" >&2
+if [[ "$TARGET" != "claude" && "$TARGET" != "antigravity" && "$TARGET" != "codex" && "$TARGET" != "pi" && "$TARGET" != "all" && "$TARGET" != "models" && "$TARGET" != "global-prompt" ]]; then
+  echo "Error: Unknown target '$TARGET' (expected: claude | antigravity | codex | pi | all | models | global-prompt)" >&2
   exit 1
 fi
 

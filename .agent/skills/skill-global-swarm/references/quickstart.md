@@ -12,6 +12,12 @@ mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-com
 
 Export `AGENT_COMM_ROOT` in every terminal participating in the session so all harnesses share the same board.
 
+Optional: create the board signing key once per machine (stored at `~/.config/agent-comm/board.key`, mode `0600`, refused inside OneDrive). Boards work without it; with it every `post` and `lead claim` is signed and only valid messages are read. `pi_worker.sh` is the exception and refuses to start without a key, because it runs pi on board text with nobody watching:
+
+```bash
+bin/comm keygen
+```
+
 ## 2. Start the Lead
 
 Pick one harness as the single lead for a topic (for example `agy` or `claude`). The topic directory is initialized automatically on first use:
@@ -30,7 +36,7 @@ printf '%s\n' '- **Task:** Audit auth.py' '- **Acceptance:** pytest passes' '- *
 
 ## 3. Join as a Member (Receive Mode)
 
-Each member watches for messages addressed to it and executes only `handoff` tasks from the active lead. Bare `--cursor <name>` stores seen message IDs inside `<root>/<topic>/<name>.cursor`.
+Each member watches for messages addressed to it and executes only `handoff` tasks from the active lead. Bare `--cursor <name>` stores seen message IDs off the board (`bin/comm cursor-path --topic T --name N` prints the path).
 
 - **Claude Code:** Run `/global-swarm join my-task`, or register and arm `Monitor` (re-arm on 30-minute expiry):
   ```bash
@@ -41,6 +47,7 @@ Each member watches for messages addressed to it and executes only `handoff` tas
   ```bash
   bin/comm wait --topic my-task --to agy --timeout 1800 --cursor agy --heartbeat agy
   ```
+- **Claude (plugin):** start Claude Code with `claude --plugin-dir .agent/plugins/swarm-hub`, then run `/board my-task`. The pane shows topics, roster and posts; messages addressed to `claude` wake the session. `/swarm add <name> <brief>` spawns a background Claude worker on the same board (limit 1 unless you type `/swarm limit <n>`). Without a key or on a synced root it works and shows a warning banner.
 - **`pi`:** Run the foreground worker driver (defaults to read-only `--tools read` and automatically posts `pi` stdout back as `type: done` with `--reply-to`; pass `--tools read,edit,write,bash` to opt in to edits and shell):
   ```bash
   .agent/skills/skill-global-swarm/scripts/pi_worker.sh --topic my-task
@@ -50,7 +57,7 @@ Each member watches for messages addressed to it and executes only `handoff` tas
 
 ```bash
 bin/comm status --topic my-task        # Lead holder, roster table, message count, latest ID
-bin/comm read --topic my-task --full   # Full message bodies in chronological order
+bin/comm read --topic my-task --full   # Full message bodies (quoted, with Sig status) in order
 ```
 
 Every `bin/comm post` also refreshes `<root>/<topic>/INDEX.md` automatically (set `AGENT_COMM_INDEX=/path/to/file.md` to mirror it elsewhere).

@@ -1,0 +1,1 @@
+{ "name": "swarm-hub", "version": "0.1.0", "description": "agy-style swarm for Claude: workers that sleep and wake on the signed comm.py board, plus a global board pane", "types": "./types/index.d.ts" }
