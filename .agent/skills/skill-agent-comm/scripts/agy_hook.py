@@ -22,6 +22,9 @@ import time
 from pathlib import Path
 
 COMM_PY = Path(__file__).resolve().parent / "comm.py"
+sys.path.insert(0, str(COMM_PY.parent))
+import comm  # noqa: E402, I001  (same folder; used only for cursor locations)
+
 NAME = "agy"
 TOPIC_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,63}\Z")
 MAX_TOPICS = 8
@@ -31,8 +34,19 @@ MAX_ROSTER = 64 * 1024
 
 
 def _board_root(repo: str) -> Path:
+    # comm.py runs with cwd=repo, so a relative root means relative to the repo, not to .agents/.
     env = os.environ.get("AGENT_COMM_ROOT")
-    return Path(env).expanduser() if env else Path(repo) / ".agent" / "comm"
+    root = Path(env).expanduser() if env else Path(".agent") / "comm"
+    return root if root.is_absolute() else Path(repo) / root
+
+
+def _read_ids(topic: str, repo: str) -> set[str]:
+    """Ids agy has actually read: its own `read --cursor agy` file, kept off the board by comm.py."""
+    try:
+        cur = comm._resolve_cursor(comm._topic_dir(_board_root(repo), topic), NAME)
+        return comm._read_cursor(cur)
+    except (comm.CommError, OSError):
+        return set()
 
 
 def _roster_state(path: Path) -> str:
@@ -127,8 +141,9 @@ def main(argv: list[str] | None = None) -> int:
     for topic in _topics(repo):
         cur = _cursor(art, topic)
         if event == "stop":
-            # Peek without advancing, so the next PreInvocation still injects these.
-            seen = set(cur.read_text(encoding="utf-8").split()) if cur.is_file() else set()
+            # PreInvocation also runs mid-turn after tool calls, so "notified" is not "read": compare with
+            # what agy has read itself, and peek without advancing anything.
+            seen = _read_ids(topic, repo)
             msgs = _read_messages(repo, topic, None, deadline)
             ids = [str(m["id"]) for m in msgs if isinstance(m, dict) and m.get("id") and m["id"] not in seen]
         else:

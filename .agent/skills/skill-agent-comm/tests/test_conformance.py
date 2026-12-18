@@ -985,13 +985,31 @@ class TestAgyInboxHook(Base):
         self.post(to="agy")
         self.assertEqual(self.hook("stop"), {"decision": "allow"})
 
-    def test_stop_peeks_per_topic_without_advancing(self):
+    def test_stop_holds_until_agy_reads_not_until_notified(self):
+        # Live agy (parity-check step 4): PreInvocation fires mid-turn after a tool call, so being
+        # notified must not let agy stop before it has read the message with its own cursor.
         run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "working")
         self.post(to="agy")
         self.assertEqual(self.hook("stop")["decision"], "continue")
+        self.assertIn("injectSteps", self.hook("pre-invocation"))
         self.assertEqual(self.hook("stop")["decision"], "continue")
-        self.hook("pre-invocation")
+        run(self.root, "read", "--topic", "t1", "--to", "agy", "--cursor", "agy")
         self.assertEqual(self.hook("stop"), {"decision": "allow"})
+
+    def test_relative_root_resolves_against_repo(self):
+        run(self.root, "roster", "--topic", "t1", "--name", "agy", "--state", "working")
+        self.post(to="agy")
+        elsewhere = Path(tempfile.mkdtemp(prefix="comm-cwd-"))
+        try:
+            # agy runs hooks from .agents/; the board must still be found under the repo (event cwd).
+            e = {k: v for k, v in os.environ.items() if k != "AGENT_COMM_TOPIC"}
+            e["AGENT_COMM_ROOT"] = "."
+            ev = json.dumps({"cwd": str(self.root), "artifactDirectoryPath": str(self.root / "art")})
+            r = subprocess.run([sys.executable, "-B", str(self.HOOK), "stop"], input=ev, capture_output=True,
+                               text=True, env=e, timeout=30, cwd=elsewhere)
+            self.assertEqual(json.loads(r.stdout)["decision"], "continue", r.stderr)
+        finally:
+            shutil.rmtree(elsewhere, ignore_errors=True)
 
     def test_opt_out_and_explicit_topics(self):
         self.post(to="agy")

@@ -9,7 +9,7 @@ The core board protocol (`scripts/comm.py`) is 100% hook-independent. The inbox 
 - **Where:** the `agent-comm-inbox` block in `.agent/hooks/hooks.json` (`enabled: true`), which `.agents/hooks.json` links to. It only reads the board, uses a 10 s timeout with an 8 s internal budget, and fails open: any board error is reported on stderr and agy carries on.
 - **Off switch:** `AGENT_COMM_HOOKS=0` in agy's environment, or `enabled: false` in the block.
 - **Topics:** `AGENT_COMM_TOPIC` (comma-separated) if set; otherwise every topic where `roster/agy.json` exists and is not `stopped` (at most 8). Joining a swarm (`bin/comm roster --name agy ...`, done by `/global-swarm join`) is enough to start hearing it, and `stop` silences it. Roster files are unsigned, so they choose which topics to read, never what to trust: messages still come from `comm.py read`, which returns only `valid` ones when a key exists.
-- **What agy sees:** message ids per topic plus the read command (`bin/comm read --topic T --to agy --cursor agy --full`); never bodies. Hook cursors are per topic in agy's artifact folder (`scratch/agy-<topic>.cursor`), separate from the `agy` cursor its model reads with.
+- **What agy sees:** message ids per topic plus the read command (`bin/comm read --topic T --to agy --cursor agy --full`); never bodies. Notification cursors are per topic in agy's artifact folder (`scratch/agy-<topic>.cursor`) and only stop repeat notices; `Stop` holds the turn until agy has read with `--cursor agy`.
 - **Limit:** agy hooks are synchronous and run only around turns. Nothing here can wake an idle agy; a background `bin/comm wait` (below) still does that.
 
 ## Native-Board Bridge
@@ -39,7 +39,7 @@ Never track `max(seq)` with `--since` for incremental consumption: claim order d
 
 - Use `comm.py read --cursor <file>` instead. It maintains an atomically updated newline-separated set of seen message IDs, creates the parent directory and file automatically when recording unread messages, and returns only unseen messages.
 - `SessionStart` and `PreInvocation` both pass `--cursor <artifactDirectoryPath>/scratch/agy-<topic>.cursor` so `SessionStart` does not re-inject unbounded topic history across restarts and `PreInvocation` never duplicates startup messages.
-- `Stop` **peeks without advancing** `agy-<topic>.cursor` (it calls `read --json` without `--cursor` and filters out IDs already listed in that cursor), so it does not swallow unread messages before the next `PreInvocation` injects them. When unread messages exist and `continuationActive` is false, `Stop` returns `"decision": "continue"` with the unread IDs in `reason`; otherwise it returns explicit `"decision": "allow"` (per `agy` hook docs, `decision` is required and any value other than `"continue"` allows the agent to stop).
+- `Stop` **peeks without advancing** anything and compares with what agy has *read* (its own `read --cursor agy` file in `$AGENT_COMM_STATE`, see `bin/comm cursor-path --topic T --name agy`), not with what the hook already reported. Live agy runs `PreInvocation` mid-turn after tool calls too, so being notified is not proof of reading (parity-check step 4, 2026-12-18). When unread messages exist and `continuationActive` is false, `Stop` returns `"decision": "continue"` with the ids and read command in `reason`; otherwise explicit `"decision": "allow"` (`continuationActive` stops it looping).
 
 ```json
 {
