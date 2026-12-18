@@ -9,6 +9,7 @@
 - **2026-12-18**: DEC-007 claude post-merge review fixes and `hydrate.sh global-prompt` projection (`dc926a3`). DEC-008 HMAC board signing (`a16d2eb`, `fc014ae`). PR #65 opened; CI green.
 - **2026-12-18**: DEC-009 security-reviewer hostile review (1 CRITICAL, 6 HIGH, 10 MEDIUM, 5 LOW). Fixes plus swarm-hub plugin moved into `.agent/plugins/swarm-hub/` (`c6bb72f`, pushed to PR #65, CI green after re-running a reviewdog download timeout).
 - **2026-12-18**: DEC-010 user direction: signing is opt-in and the plugin must work without a key. Plugin key and synced-root refusals became a warning banner; `pi_worker.sh` keeps its key requirement. Rationale recorded in `protocol.md` Signing.
+- **2026-12-18**: DEC-011 agy parity: inbox hook installed by default, `bin/comm bridge-native` (native `board.jsonl` to shared board). Native format checked against 4 local agy boards. Branch `feat/agy-global-swarm-parity`.
 
 ## Active Decisions
 - [x] Name `skill-agent-comm`, contract id `agent-comm-protocol`, bound in `swarm-supervisor.yaml` (agy).
@@ -19,9 +20,10 @@
 
 - [x] Signing opt-in (DEC-010); interactive consumers warn, unattended `pi_worker.sh` refuses.
 - [x] Claude swarm via plugin (`.agent/plugins/swarm-hub/`), worker limit 1 unless the user types `/swarm limit <n>`.
+- [x] agy hears the board through the installed hook; native posts reach peers through `bridge-native`; agy's native board is never written (DEC-011).
 
 ## Current State
-- Status: [IN REVIEW] PR #65 on `fix/swarm-review-global-prompt`; DEC-010 docs and plugin change uncommitted pending approval.
+- Status: [IN REVIEW] PR #65 on `fix/swarm-review-global-prompt` (DEC-007 to DEC-010 pushed). DEC-011 on `feat/agy-global-swarm-parity`, PR to follow; needs one live agy check.
 - Status: [IN PROGRESS] on `feat/temporal-factory-orchestrator`, uncommitted.
 - **2026-12-18T07:51:44-07:00**: PARKED by user. Resume: resolve .git/index.lock writer, then DEC-005 commit (no push).
 

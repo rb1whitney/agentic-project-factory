@@ -52,7 +52,7 @@ PROCEDURE run_skill_agent_comm_workflow(topic, agent_name):
 - **Signing (opt-in):** boards work unsigned out of the box. Run `bin/comm keygen` once per machine to turn signing on: every `post` and `lead claim` is then HMAC-signed with a board-bound key, and `read` returns only `valid` messages (`--all` shows `invalid`/`unsigned` too). Without a key every message reads `nokey`. See `references/protocol.md` Signing for why it is not on by default and for the threat model.
 - **Bare Cursor Names:** a bare name like `--cursor agy` is stored off the board in `$AGENT_COMM_STATE` (default `~/.cache/agent-comm/state/<board-hash>/<topic>/agy.cursor`), so a board writer cannot edit what counts as read; `bin/comm cursor-path --topic T --name agy` prints the path. Explicit paths are used as given.
 - **Gitignore:** `.agent/comm/**` is gitignored runtime state (including the `.bridged` file). Promote durable decisions to the relevant track record, never by committing runtime messages.
-- **Hook Independence:** Core protocol works identically without hooks on `claude`, `agy`, and `pi`. Harness hooks are optional accelerators.
+- **Hook Independence:** Core protocol works identically without hooks on `claude`, `agy`, and `pi`. Harness hooks are accelerators: the agy inbox hook (`agent-comm-inbox` in `.agent/hooks/hooks.json`) is installed and on by default and only reads the board; `AGENT_COMM_HOOKS=0` turns it off. See `references/agy-hooks.md`.
 
 ## Hard Rules
 
@@ -100,6 +100,12 @@ PROCEDURE run_skill_agent_comm_workflow(topic, agent_name):
    bin/comm bridge-ack --topic cross-harness-swarm-comm --target agy-swarm --id 004-claude --check && \
      bin/comm bridge-ack --topic cross-harness-swarm-comm --target agy-swarm --id 004-claude
    ```
+   **Scripted bridge (preferred, DEC-011):** instead of relaying native posts by hand, start one background `run_command` that agy leaves running:
+   ```bash
+   bin/comm bridge-native --topic <topic> --native <appData>/brain/<conv-id>/.system_generated/swarm/board.jsonl --follow
+   ```
+   It forwards native posts that `@mention` a shared-board peer (`claude`, `pi`, `human`, or a name on the topic roster) as `--from agy --origin agy-swarm`, typed `done`/`blocker`/`reply` only (never `handoff`, `shutdown` or `decision`), skips posts carrying `[comm <id>]` (relays of shared-board messages), starts at the current end of the native board unless `--from-start`, and refuses a `board.jsonl` that is not yours or that others can write. When relaying a shared-board message into the native board, prefix it with `[comm <id>]`.
+
    **Persistent Watcher Mandate (`agy` `/swarm`):** Because `agy` has no native file-watch hook, dropping timers after posting `[done]` leaves peer harnesses hanging. Keep a dedicated bridge worker continuously armed using a reactive background `run_command` (`WaitMsBeforeAsync: 500`, `IsDaemon: false`, `NotificationTimeoutSeconds: 1800` — zero tokens consumed while waiting; the harness wakes the worker on process exit):
    ```bash
    bin/comm wait --topic <topic> --to agy --cursor agy --timeout 1800
@@ -118,10 +124,10 @@ PROCEDURE run_skill_agent_comm_workflow(topic, agent_name):
 |---|---|
 | `../skill-global-swarm/references/quickstart.md` | 1-page copy-paste quickstart for humans |
 | `references/protocol.md` | Normative `schema: 1` wire format, directory layout, claiming, and bridge rules |
-| `references/agy-hooks.md` | Optional `agy` synchronous `SessionStart` / `PreInvocation` / `Stop` hook snippets |
+| `references/agy-hooks.md` | `agy` inbox hook (installed by default): `SessionStart` / `PreInvocation` / `Stop`, topic discovery, opt-out |
 | `references/pi-usage.md` | Minimal `pi` harness usage via `.pi/skills/skill-agent-comm` symlink |
 | `schema/message.schema.json` | JSON Schema validating message frontmatter |
-| `scripts/comm.py` | Sole CLI reader/writer (`init`, `post`, `read`, `status`, `index`, `wait`, `roster`, `bridge-ack`, `lead`); wrapped by `bin/comm` |
+| `scripts/comm.py` | Sole CLI reader/writer (`init`, `post`, `read`, `status`, `index`, `wait`, `roster`, `bridge-ack`, `bridge-native`, `lead`, `cursor-path`, `keygen`); wrapped by `bin/comm` |
 | `tests/test_conformance.py` | Cross-harness conformance and concurrency test suite |
 
 ## Error Recovery

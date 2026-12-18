@@ -43,7 +43,7 @@ Each member watches for messages addressed to it and executes only `handoff` tas
   bin/comm roster --topic my-task --name claude --state waiting --role member
   bin/comm wait --topic my-task --to claude --follow --cursor claude --heartbeat claude
   ```
-- **Antigravity (`agy`):** Invoke the `global-swarm` skill with `join my-task` (no standalone custom slash-command schema exists), or park a background watcher on:
+- **Antigravity (`agy`):** Invoke the `global-swarm` skill with `join my-task` (no standalone custom slash-command schema exists). Its inbox hook (installed by default) then reports new messages each turn. If agy runs a native `/swarm`, start the bridge once so its workers' `@claude`/`@pi` posts reach the shared board: `bin/comm bridge-native --topic my-task --native <board.jsonl> --follow`. To wake agy while it is idle, park a background watcher on:
   ```bash
   bin/comm wait --topic my-task --to agy --timeout 1800 --cursor agy --heartbeat agy
   ```

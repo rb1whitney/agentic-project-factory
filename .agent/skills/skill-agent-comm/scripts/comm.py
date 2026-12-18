@@ -46,6 +46,11 @@ MAX_FILE = MAX_BODY + 8192
 MAX_FILES = 20000
 CLAIM_RE = re.compile(r"\A[0-9]{1,12}\Z")
 SYNC_MARKERS = ("onedrive", "dropbox", "google drive", "googledrive", "icloud")
+MAX_NATIVE = 16 * 1024 * 1024
+MENTION_RE = re.compile(r"(?<![\w@])@([a-z][a-z0-9_-]{0,31})(?![a-z0-9_-])")
+# agy marks a shared-board message it relays into its native board with this, so it never comes back.
+RELAY_MARK = "[comm "
+DEFAULT_PEERS = ("claude", "pi", "human")
 
 HELP_EPILOG = """environment variables:
   AGENT_COMM_ROOT   board root directory (default: .agent/comm)
@@ -53,6 +58,7 @@ HELP_EPILOG = """environment variables:
   AGENT_COMM_INDEX  optional extra path updated with INDEX.md on every post
   AGENT_COMM_KEY_FILE  HMAC board key (default: ~/.config/agent-comm/board.key)
   AGENT_COMM_STATE  consumer cursor dir, kept off the board (default: ~/.cache/agent-comm/state)
+  AGENT_COMM_HOOKS  0 turns the agy inbox hook off (agy_hook.py)
 
 exit codes:
   0   ok (or bridge-ack --check: forward)
@@ -623,6 +629,91 @@ def bridge_check(tdir, target, mid):
     return msg["origin"] != target and f"{target} {mid}" not in done
 
 
+def _read_native(path):
+    """Read agy's native board.jsonl: a regular file this user owns that nobody else can write."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        st = os.fstat(fd)
+        _check(stat.S_ISREG(st.st_mode), f"{path} is not a regular file")
+        # Bridged posts get signed as --as; a board others can write would let them sign through us.
+        _check(st.st_uid == os.geteuid(), f"{path} is not owned by this user")
+        _check(not st.st_mode & (stat.S_IWGRP | stat.S_IWOTH), f"{path} is writable by others")
+        _check(st.st_size <= MAX_NATIVE, f"{path} exceeds {MAX_NATIVE} bytes")
+        with os.fdopen(fd, "rb", closefd=False) as f:
+            raw = f.read(MAX_NATIVE + 1)
+    finally:
+        os.close(fd)
+    out = []
+    for ln in raw.decode("utf-8", errors="replace").splitlines():
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if (
+            isinstance(d, dict)
+            and isinstance(d.get("seq"), int)
+            and not isinstance(d.get("seq"), bool)
+            and isinstance(d.get("text"), str)
+            and _match(NAME_RE, str(d.get("agent", "")))
+        ):
+            out.append(d)
+    return out
+
+
+def _native_type(text):
+    head = text.lstrip().lower()
+    if head.startswith("[done]"):
+        return "done"
+    if head.startswith(("[blocked]", "[blocker]", "[stall]")):
+        return "blocker"
+    # Never handoff, shutdown or decision: a bridged post carries no authority on the shared board.
+    return "reply"
+
+
+def bridge_native(root, topic, native, as_name="agy", follow=False, interval=2.0, timeout=None, from_start=False,
+                  origin="agy-swarm"):
+    """Forward agy native-board posts that @mention a shared-board peer onto topic, as as_name."""
+    _name(as_name, "as")
+    _name(origin, "origin")
+    tdir = _topic_dir(root, topic)
+    native = Path(native).expanduser()
+    state = _state_dir(tdir) / f"native-{hashlib.sha256(str(native.resolve()).encode()).hexdigest()[:16]}.seq"
+    try:
+        last = int(_read_regular(state).strip() or "0")
+    except FileNotFoundError:
+        last = None
+    except (OSError, ValueError) as e:
+        raise CommError(f"unreadable bridge state {state}: {e}") from e
+    deadline = time.monotonic() + timeout if timeout else None
+    while True:
+        lines = _read_native(native) if native.exists() else []
+        if last is None:
+            # First run starts at the current end: native history is not news to the shared board.
+            last = 0 if from_start else max((d["seq"] for d in lines), default=0)
+            _atomic_write(state, f"{last}\n")
+        natives = {d["agent"] for d in lines} | {as_name}
+        peers = set(DEFAULT_PEERS)
+        if (tdir / "roster").is_dir():
+            peers |= {f.stem for f in (tdir / "roster").glob("*.json") if _match(NAME_RE, f.stem)}
+        for d in sorted((d for d in lines if d["seq"] > last), key=lambda d: d["seq"]):
+            text = d["text"]
+            targets = sorted({n for n in MENTION_RE.findall(text) if n in peers and n not in natives})
+            if targets and RELAY_MARK not in text:
+                note = f"(agy native board: {d['agent']} #{d['seq']} at {d.get('time', '?')})\n\n"
+                body = note + text[: MAX_BODY - len(note.encode("utf-8")) - 1024]
+                while len(body.encode("utf-8")) > MAX_BODY:
+                    body = body[:-1024]
+                # origin matches the inbound guard (bridge-ack --target agy-swarm), so it is never relayed back.
+                mid = post(root, topic, as_name, targets, _native_type(text), body, origin=origin)
+                print(f"BRIDGED native#{d['seq']} {d['agent']} -> {mid} to={','.join(targets)}", flush=True)
+            # Recorded after the post: a crash in between repeats one post rather than losing it.
+            last = d["seq"]
+            _atomic_write(state, f"{last}\n")
+        if not follow or (deadline and time.monotonic() >= deadline):
+            return 0
+        time.sleep(interval)
+
+
 def lead(tdir, action, name=None, stale_after=None):
     """Single lead per topic. Returns (exit_code, payload)."""
     if stale_after is not None:
@@ -786,6 +877,7 @@ def main(argv=None):
         "roster": "update an agent's roster state, owned files, or role",
         "bridge-ack": "check or record cross-board bridge forwarding (loop guard)",
         "lead": "claim, release, or show the single topic lead",
+        "bridge-native": "forward agy native-board posts that @mention a shared-board peer onto this topic",
     }
     for c, h in sub_help.items():
         p = sub.add_parser(c, help=h, description=h)
@@ -847,6 +939,14 @@ def main(argv=None):
                 type=float,
                 help="seconds (> 0, finite) of holder roster silence before takeover",
             )
+        if c == "bridge-native":
+            p.add_argument("--native", required=True, help="agy board.jsonl (.../.system_generated/swarm/board.jsonl)")
+            p.add_argument("--as", dest="as_name", default="agy", help="shared-board sender name (default: agy)")
+            p.add_argument("--follow", action="store_true", help="keep forwarding until --timeout or Ctrl-C")
+            p.add_argument("--interval", type=float, default=2.0, help=f"poll seconds (>= {MIN_INTERVAL})")
+            p.add_argument("--timeout", type=float, help="stop following after this many seconds")
+            p.add_argument("--from-start", action="store_true", help="first run forwards history too")
+            p.add_argument("--origin", default="agy-swarm", help="origin tag for the loop guard (default: agy-swarm)")
     cp = sub.add_parser("cursor-path", help="print where a bare cursor name is stored (off the board)")
     cp.add_argument("--topic", required=True)
     cp.add_argument("--name", required=True)
@@ -944,6 +1044,16 @@ def main(argv=None):
             if payload:
                 print(json.dumps(payload))
             return code
+        elif a.cmd == "bridge-native":
+            _check(math.isfinite(a.interval) and a.interval >= MIN_INTERVAL, f"--interval must be >= {MIN_INTERVAL}")
+            _check(a.timeout is None or (math.isfinite(a.timeout) and a.timeout > 0), "--timeout must be > 0")
+            try:
+                return bridge_native(a.root, a.topic, a.native, a.as_name, a.follow, a.interval, a.timeout,
+                                     a.from_start, a.origin)
+            except KeyboardInterrupt:
+                return 0
+            except OSError as e:
+                raise CommError(f"cannot read native board: {e}") from e
         elif a.cmd == "bridge-ack":
             _name(a.target, "target")
             _check(_match(ID_RE, a.id), f"invalid id {a.id!r}")

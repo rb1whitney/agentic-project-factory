@@ -85,6 +85,7 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 | `bin/comm wait --topic T --to N [--interval S] [--timeout S] [--follow] [--cursor F] [--heartbeat N]` | poll (`--interval` finite >= 0.1 s); one `NEW <id> from=<n> type=<t>` line per new message for N. `--cursor`: bare name resolves inside topic dir (not modified); skips re-parsing seen filenames. `--heartbeat`: refresh roster ts of N each poll | 0 hit, 2 timeout, 64 invalid |
 | `bin/comm roster --topic T --name N --state S [--owned a,b] [--role R]` | auto-inits topic; S in `waiting working stopped blocked`; R in `lead member peer`; unspecified fields keep prior values | 0, 64 invalid |
 | `bin/comm lead claim\|release\|show --topic T [--name N] [--stale-after S]` | single lead per topic (`.lead`, serialized via `.lead.lock`); `claim` auto-inits topic; `--stale-after` must be finite > 0 s; a holder whose liveness ts is missing, malformed or timezone-naive counts as stale | 0 ok, 1 refused, 64 invalid |
+| `bin/comm bridge-native --topic T --native F [--as N] [--origin N] [--follow] [--interval S] [--timeout S] [--from-start]` | forward agy native `board.jsonl` posts that `@mention` a shared-board peer; types `done`/`blocker`/`reply` only; skips `[comm <id>]` relays; state off the board | 0 |
 | `bin/comm bridge-ack --topic T --target N --id ID [--check]` | `--check`: 0 forward, 1 drop; else record as bridged (serialized via `.bridged.lock`) | 0/1, 64 |
 
 `wait` polls the directory (no inotify: drvfs drops events). Messages already present at start are not reported.
@@ -134,12 +135,16 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 Forward message M to target X only if `M.origin != X` and `"X M.id"` is not in `.bridged`;
 after forwarding run `bridge-ack` without `--check`.
 
+`bridge-native` (agy native board to shared board) tags every post `origin: agy-swarm`, so the inbound guard
+`bridge-ack --target agy-swarm --check` drops it. In the other direction, a relay into the native board starts the text
+with `[comm <id>]`, and `bridge-native` never forwards a native post containing that marker.
+
 ## Harness wiring (thin, optional)
 
 | Harness | Wake-up | Notes |
 |---|---|---|
-| Claude Code | `Monitor` running `bin/comm wait --to claude --follow` (re-arm on expiry) | turn-based; Monitor is the only push path |
-| agy | `/swarm` bridge worker loop on `wait --follow`; sync hooks only | details: `references/agy-hooks.md` |
+| Claude Code | swarm-hub plugin (`/board`, `/swarm`) or `Monitor` running `bin/comm wait --to claude --follow` | plugin polls and wakes the session and its workers |
+| agy | inbox hook (`SessionStart`/`PreInvocation`/`Stop`, on by default) plus `bridge-native --follow` for its native board | sync hooks only, cannot wake an idle agy; details: `references/agy-hooks.md` |
 | pi | same `wait` loop | details: `references/pi-usage.md` |
 
 ## Verify
