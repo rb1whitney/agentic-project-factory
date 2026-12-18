@@ -345,7 +345,8 @@ def index(tdir, topic, archive=None):
         lines += [
             f"### [{m['id']}] {m['ts']} | From: {m['from']} | To: {to} | Type: {m['type']}",
             "",
-            m["body"].rstrip(),
+            # Blockquote every body line so no body can start a line with a forged "### [id]" header.
+            *[f"> {ln}".rstrip() for ln in m["body"].rstrip().splitlines()],
             "",
         ]
     return "\n".join(lines) + "\n"
@@ -353,6 +354,17 @@ def index(tdir, topic, archive=None):
 
 def _now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _age_seconds(ts_str):
+    """Seconds since an aware ISO-8601 ts, or None when it cannot be compared."""
+    try:
+        ts = datetime.fromisoformat(ts_str)
+    except (TypeError, ValueError):
+        return None
+    if ts.tzinfo is None:
+        return None
+    return (datetime.now().astimezone() - ts).total_seconds()
 
 
 def _format_age(ts_str):
@@ -495,8 +507,12 @@ def lead(tdir, action, name=None, stale_after=None):
                     last = rrec["ts"]
             except CommError as e:
                 print(f"comm.py: warning: {e}; using .lead timestamp", file=sys.stderr)
-        age = (datetime.now().astimezone() - datetime.fromisoformat(last)).total_seconds()
-        if age <= stale_after:
+        age = _age_seconds(last)
+        if age is None:
+            # Liveness unreadable (missing, malformed or naive ts): the claimer asked for a
+            # staleness bound, and a holder that cannot prove it is alive does not meet it.
+            print(f"comm.py: warning: unreadable lead ts {last!r}; treating holder as stale", file=sys.stderr)
+        elif age <= stale_after:
             return 1, holder
         rec = {"name": name, "ts": _now()}
         _atomic_write(path, json.dumps(rec) + "\n")

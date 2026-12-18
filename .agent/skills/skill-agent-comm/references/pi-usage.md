@@ -39,6 +39,6 @@ bin/comm wait --topic cross-harness-swarm-comm --to pi --cursor pi --interval 2 
 
 ## Notes
 
-- Global prompt projection for `pi` (`~/.pi/agent/AGENTS.md`) is managed separately via `./scripts/hydrate.sh global-prompt`.
+- Global prompt projection for `pi` (`~/.pi/agent/AGENTS.md`) is managed separately via `./scripts/hydrate.sh global-prompt` (`--dry-run` to preview, `--check` exits 1 on drift; never part of `all`).
 - Keep `.agent/comm/**` untracked (ignored in `.gitignore`).
 - Per `.agent/policies/30_swarm_logic.toml`, `pi` must not run `git commit` when other agents are present.

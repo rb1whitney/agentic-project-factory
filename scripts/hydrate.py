@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -575,6 +576,75 @@ def check_models(map_data, write=False):
     return stale
 
 
+GLOBAL_PROMPT_SRC = Path(".agent/global_prompt.md")
+GLOBAL_PROMPT_MARK = "<!-- GENERATED FROM .agent/global_prompt.md"
+GLOBAL_PROMPT_BANNER = (
+    f"{GLOBAL_PROMPT_MARK} — edit .agent/global_prompt.md and run scripts/hydrate.sh global-prompt -->"
+)
+
+
+def global_prompt_targets(home=None):
+    """Per-harness user-level prompt files; resolved at call time so tests can point HOME elsewhere."""
+    home = Path(home) if home is not None else Path.home()
+    return [
+        home / ".claude" / "CLAUDE.md",
+        home / ".gemini" / "GEMINI.md",
+        home / ".pi" / "agent" / "AGENTS.md",
+    ]
+
+
+def render_global_prompt(src=GLOBAL_PROMPT_SRC):
+    if not src.exists():
+        print(f"Error: Missing canonical global prompt '{src}'", file=sys.stderr)
+        sys.exit(1)
+    return f"{GLOBAL_PROMPT_BANNER}\n\n{src.read_text(encoding='utf-8').lstrip()}"
+
+
+def hydrate_global_prompt(dry_run=False, check=False, targets=None, src=GLOBAL_PROMPT_SRC):
+    """Project the canonical global prompt into each harness's home dir.
+
+    These are writes outside the repo, so: never part of `all`, idempotent,
+    atomic, and an unmanaged file (no banner) is always backed up under a fresh
+    timestamped name first, so no hand-written prompt is lost on any run.
+    Returns the number of targets that differ from the canonical render.
+    """
+    rendered = render_global_prompt(src)
+    drift = 0
+    for dest in targets if targets is not None else global_prompt_targets():
+        current = None
+        if dest.exists() and not dest.is_symlink():
+            current = dest.read_text(encoding="utf-8", errors="replace")
+        if current == rendered:
+            print(f"Unchanged global prompt: {dest}")
+            continue
+        drift += 1
+        if check:
+            print(f"Drift: {dest} differs from {src}", file=sys.stderr)
+            continue
+        if dry_run:
+            print(f"[dry-run] would write {dest} ({len(rendered)} bytes)")
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.is_symlink():
+            # Content lives at the link target, which is left untouched.
+            print(f"Replacing symlink {dest} -> {os.readlink(dest)}")
+            dest.unlink()
+        elif current is not None and not current.startswith(GLOBAL_PROMPT_MARK):
+            stamp = time.strftime("%Y%m%dT%H%M%S")
+            backup = dest.with_name(f"{dest.name}.bak-{stamp}")
+            n = 1
+            while backup.exists():
+                backup = dest.with_name(f"{dest.name}.bak-{stamp}-{n}")
+                n += 1
+            backup.write_text(current, encoding="utf-8")
+            print(f"Backed up unmanaged {dest} -> {backup}")
+        tmp = dest.with_name(f".{dest.name}.tmp-{os.getpid()}")
+        tmp.write_text(rendered, encoding="utf-8")
+        os.replace(tmp, dest)
+        print(f"Hydrated global prompt -> {dest}")
+    return drift
+
+
 def main():
     target = "all"
     provider = "native"
@@ -588,11 +658,17 @@ def main():
     if target == "models":
         sys.exit(1 if check_models(load_map(), write="--write" in sys.argv) else 0)
 
+    if target == "global-prompt":
+        check = "--check" in sys.argv
+        drift = hydrate_global_prompt(dry_run="--dry-run" in sys.argv, check=check)
+        sys.exit(1 if check and drift else 0)
+
     valid_targets = ["claude", "antigravity", "codex", "pi", "all"]
     if target not in valid_targets:
         print(
             "Usage: python3 scripts/hydrate.py "
-            "[claude | antigravity | codex | pi | all | models [--write]] [--provider=native|openrouter]",
+            "[claude | antigravity | codex | pi | all | models [--write] | global-prompt [--dry-run|--check]]"
+            " [--provider=native|openrouter]",
             file=sys.stderr,
         )
         sys.exit(1)

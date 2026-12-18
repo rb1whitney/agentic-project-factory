@@ -275,5 +275,30 @@ class TestPiWorker(unittest.TestCase):
         self.assertIn("dry run check", res.stdout)
 
 
+    def test_shutdown_reports_handoffs_it_drops(self):
+        hid = self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** lost work",
+        ).strip()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "all", "--type", "shutdown",
+            stdin_text="stop",
+        )
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn(f"DROPPED on shutdown: {hid}", res.stderr)
+
+    def test_onedrive_root_refused_unless_dry_run(self):
+        # A synced board lets any synced writer forge a lead handoff whose output pi posts back.
+        synced = Path(self._tmp.name) / "OneDrive" / "comm"
+        res = self._run_worker("--root", str(synced), use_mock=True, pass_root=False)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("refusing OneDrive board root", res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        res = self._run_worker("--root", str(synced), "--dry-run", use_mock=True, pass_root=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("WARNING", res.stderr)
+
 if __name__ == "__main__":
     unittest.main()

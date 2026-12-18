@@ -71,6 +71,12 @@ fi
 validate_ident "--topic" "$TOPIC"
 validate_ident "--name" "$NAME"
 
+# Sender identity is unauthenticated, so anyone who can write the board can forge a lead handoff,
+# and pi's stdout is posted back to it. A cloud-synced root widens "anyone" past this machine.
+if [[ "$ROOT" == *"OneDrive"* ]] && [[ "$DRY_RUN" != "1" ]]; then
+  echo "pi_worker.sh: refusing OneDrive board root '$ROOT'; set AGENT_COMM_ROOT=~/.cache/agent-comm (0700) or use --dry-run" >&2
+  exit 2
+fi
 if [[ "$ROOT" == *"OneDrive"* ]] || [[ "$ROOT" == /mnt/* ]]; then
   echo "pi_worker.sh: WARNING: board root '$ROOT' is on OneDrive or /mnt/; recommend local ext4 AGENT_COMM_ROOT=~/.cache/agent-comm (0700)" >&2
 fi
@@ -239,6 +245,9 @@ for m in unseen:
 
 if ignored:
     print("IGNORED: " + ", ".join(ignored), file=sys.stderr)
+if shutdown_sender and actionable:
+    # Shutdown wins, but say which handoffs it cost so the lead can re-assign them.
+    print("DROPPED on shutdown: " + ", ".join(m["id"] for m in actionable), file=sys.stderr)
 
 if shutdown_sender:
     action = "SHUTDOWN"

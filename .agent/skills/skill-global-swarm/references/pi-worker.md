@@ -27,7 +27,7 @@
 
 ## Storage and Security Note
 
-- `.gitignore` does **not** stop OneDrive from syncing `.agent/comm/`. `pi_worker.sh` honors `AGENT_COMM_ROOT` (overridable via `--root`) and emits a warning to stderr if the resolved board root contains `OneDrive` or starts with `/mnt/`. For off-OneDrive, local ext4 storage, run `mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-comm` before launching `pi_worker.sh`.
+- `.gitignore` does **not** stop OneDrive from syncing `.agent/comm/`. `pi_worker.sh` honors `AGENT_COMM_ROOT` (overridable via `--root`) **refuses to start** (exit 2) when the board root contains `OneDrive` unless `--dry-run` is given, because sender identity is unauthenticated and pi's stdout is posted back to the board; it warns for other `/mnt/` roots. For off-OneDrive, local ext4 storage, run `mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-comm` before launching `pi_worker.sh`.
 - Any future HMAC signing key for authenticating board messages must live **outside** the repository and OneDrive (never inside the repo).
 
 ## Discovery Note (`~/.pi/agent/skills/`)
