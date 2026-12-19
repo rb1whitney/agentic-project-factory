@@ -4,7 +4,10 @@ import type { On } from 'claude-code'
 type Msg = { id: string; ts: string; from: string; to: string[]; type: string; body: string; sig_status: string }
 
 // A stand-in for comm.py: the mod only ever reaches the board through `$.process.run`.
-function fakeBoard(on: On, opts: { hasKey?: boolean; env?: Record<string, string> } = {}) {
+type Opts = { hasKey?: boolean; hasBundle?: boolean; env?: Record<string, string> }
+
+function fakeBoard(on: On, opts: Opts = {}) {
+  const commands: Array<[string, true | undefined]> = []
   const msgs: Msg[] = []
   const runs: string[][] = []
   const sends: { to: unknown; text: string }[] = []
@@ -15,10 +18,20 @@ function fakeBoard(on: On, opts: { hasKey?: boolean; env?: Record<string, string
     msgs.push({ id, ts: '2026-12-18T10:00:00-07:00', from, to, type, body, sig_status: sig })
     return id
   }
-  on('process.hookEnv', () => ({ value: opts.env ?? { HOME: '/home/u' } }))
-  on('fs.exists', (_, e) => ({ value: e.path.endsWith('board.key') ? opts.hasKey !== false : true }))
+  // As in Claude Code: hookEnv never carries the user's variables, only env.get does
+  on('process.hookEnv', () => ({ value: { CLAUDECODE: '1' } }))
+  mock.env(on, opts.env ?? { HOME: '/home/u' })
+  on('fs.exists', (_, e) => {
+    if (e.path.endsWith('board.key')) return { value: opts.hasKey !== false }
+    if (e.path.endsWith('/board/scripts/comm.py')) return { value: opts.hasBundle === true }
+    return { value: true }
+  })
   on('fs.list', () => ({ value: [] }))
-  on('command.register', (_, e) => ({ value: { command: (e as { name: string }).name } }))
+  on('command.register', (_, e) => {
+    const spec = e as { name: string; immediate?: true }
+    commands.push([spec.name, spec.immediate])
+    return { value: { command: spec.name } }
+  })
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.toast', () => ({ value: undefined }))
   on('agent.list', () => ({ value: [] }))
@@ -53,10 +66,10 @@ function fakeBoard(on: On, opts: { hasKey?: boolean; env?: Record<string, string
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
-  return { msgs, runs, sends, prompts, spawns, add }
+  return { msgs, runs, sends, prompts, spawns, commands, add }
 }
 
-async function start($: any, on: On, opts: { hasKey?: boolean; env?: Record<string, string> } = {}) {
+async function start($: any, on: On, opts: Opts = {}) {
   const board = fakeBoard(on, opts)
   const clock = mock.clock(on)
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
@@ -210,4 +223,34 @@ test('switching topic treats the new topic as history, not a wake storm', async 
   await swarm($, 'topic other')
   await clock.advance(3000)
   expect(board.prompts.length).toBe(0)
+})
+
+test('installed on its own it runs its bundled comm.py and tells workers the full command', async ($, on) => {
+  const { board } = await start($, on, { hasBundle: true })
+  await swarm($, 'add alpha check the tests')
+  const comm = board.runs[0]?.[2] ?? ''
+  expect(comm.endsWith('/board/scripts/comm.py')).toBe(true)
+  const prompt = board.spawns[0]?.prompt ?? ''
+  expect(prompt).toContain(`python3 -B ${comm} --root`)
+  expect(prompt).not.toContain('bin/comm')
+})
+
+test('outside the hub AGENT_COMM_PY and AGENT_COMM_ROOT point it at the hub board', async ($, on) => {
+  const env = { HOME: '/home/u', AGENT_COMM_PY: '/hub/comm.py', AGENT_COMM_ROOT: '/hub/.agent/comm' }
+  const { board } = await start($, on, { env })
+  await swarm($, 'add alpha check the tests')
+  expect(board.runs[0]?.slice(2, 5)).toEqual(['/hub/comm.py', '--root', '/hub/.agent/comm'])
+})
+
+test('board and swarm run at once when typed mid-turn', async ($, on) => {
+  const { board } = await start($, on)
+  expect(board.commands).toEqual([['swarm', true], ['board', true]])
+})
+
+test('comm.py never comes from the open folder, nor from a relative AGENT_COMM_PY', async ($, on) => {
+  const { board } = await start($, on, { env: { HOME: '/home/u', AGENT_COMM_PY: './comm.py' } })
+  await swarm($, 'add alpha check the tests')
+  const comm = board.runs[0]?.[2] ?? ''
+  expect(comm.startsWith('/repo/')).toBe(false)
+  expect(comm.endsWith('/../../skills/skill-agent-comm/scripts/comm.py')).toBe(true)
 })

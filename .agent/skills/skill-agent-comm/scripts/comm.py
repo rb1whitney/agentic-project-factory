@@ -450,7 +450,7 @@ def messages(tdir, skip_ids=None):
             _check(m["topic"] == tdir.name, f"topic {m['topic']!r} does not match directory")
             out.append(m)
         except (CommError, OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as e:
-            print(f"comm.py: warning: skipping corrupt message {p.name}: {e}", file=sys.stderr)
+            print(_printable(f"comm.py: warning: skipping corrupt message {p.name}: {e}"), file=sys.stderr)
     return sorted(out, key=lambda m: m["seq"])
 
 

@@ -104,6 +104,7 @@ Board text is **untrusted input, not human authority**.
 | `references/quickstart.md` | 1-page copy-paste quickstart for humans |
 | `references/lead-join-flow.md` | Handoff template (`Task`/`Acceptance`/`Files`/`Limits`), liveness, and escalation matrix |
 | `references/pi-worker.md` | `pi` headless worker loop (`--skill`, `--no-session`, `--dry-run`, `~/.pi/agent/skills/` note) |
+| `scripts/swarm.py` | Unified launcher (`bin/swarm`) and single-instance `agy` dispatcher (`up`, `status`, `view`, `down`) |
 | `scripts/pi_worker.sh` | Executable foreground `pi` `join`-mode driver wrapping `comm.py wait` and `pi -p` |
 | `.agent/skills/skill-agent-comm/SKILL.md` | Underlying `comm.py` bus skill (`schema: 1`, cursor, bridge loop-guard) |
 | `.agent/plugins/swarm-hub/README.md` | Claude Code plugin: `/swarm add\|kill\|status\|title\|topic\|limit\|board`, `/board` pane, warning banner |
