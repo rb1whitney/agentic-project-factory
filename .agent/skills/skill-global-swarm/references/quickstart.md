@@ -2,6 +2,17 @@
 
 Read when starting or monitoring a shared Claude Code, Antigravity (`agy`), and `pi` session. No prior protocol knowledge required.
 
+## 0. Two-Command Start
+
+```bash
+bin/swarm up agy --topic my-task
+bin/swarm up pi --topic my-task
+```
+
+Check live state with `bin/swarm status --topic my-task`, attach/tail with `bin/swarm view <name>`, and stop one member with `bin/swarm down <name>`. Requires `bin/comm keygen` once per machine. Any `--cwd` you pass must be a folder you trust.
+
+**Signing is best effort.** Every agent on the machine shares one key, so a valid signature means the message came from this machine's swarm, not which agent wrote it. It stops stray, synced, or unsigned files from waking an agent; it does not stop an agent with shell access from posting as the lead. Give `--write` only to agents you would trust with that.
+
 ## 1. One-Time Setup (Per Shell)
 
 Store the board on local ext4 storage outside OneDrive (`.gitignore` does not stop OneDrive from syncing `.agent/comm/`):

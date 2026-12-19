@@ -17,6 +17,10 @@ TIMEOUT="1800"
 INTERVAL="2"
 ROOT="${AGENT_COMM_ROOT:-$REPO_ROOT/.agent/comm}"
 TOOLS="read"
+MODEL=""
+EXTENSIONS=()
+SHUTDOWN_AFTER=""
+WORK_DIR="$REPO_ROOT"
 MAX_AGE="${AGENT_COMM_MAX_HANDOFF_AGE:-86400}"
 DRY_RUN="0"
 ONCE="0"
@@ -32,6 +36,10 @@ Options:
   --interval SECONDS  wait poll interval (default: 2)
   --root PATH         Board root directory (default: $AGENT_COMM_ROOT or <repo>/.agent/comm)
   --tools LIST        Comma-separated pi --tools allowlist (default: read; opt in explicitly for edit,write,bash)
+  --model MODEL       Optional pi --model override
+  --extension PATH    Optional repeatable extension file (absolute regular file), passed as -e PATH
+  --shutdown-after TS Ignore shutdown messages older than ISO-8601 timestamp TS
+  --cwd DIR           Working directory for pi (default: repository root)
   --dry-run           Print constructed prompt instead of invoking `pi -p`
   --once              Process at most one wake cycle (for smoke testing)
   -h, --help          Show this help
@@ -56,12 +64,28 @@ while [[ $# -gt 0 ]]; do
     --interval) INTERVAL="${2:?--interval requires a value}"; shift 2 ;;
     --root) ROOT="${2:?--root requires a value}"; shift 2 ;;
     --tools) TOOLS="${2:?--tools requires a value}"; shift 2 ;;
+    --model) MODEL="${2:?--model requires a value}"; shift 2 ;;
+    --extension) EXTENSIONS+=("${2:?--extension requires a value}"); shift 2 ;;
+    --shutdown-after) SHUTDOWN_AFTER="${2:?--shutdown-after requires a value}"; shift 2 ;;
+    --cwd) WORK_DIR="${2:?--cwd requires a value}"; shift 2 ;;
     --dry-run) DRY_RUN="1"; shift ;;
     --once) ONCE="1"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "pi_worker.sh: unknown argument '$1'" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$SHUTDOWN_AFTER" ]]; then
+  if ! python3 -B -c 'import datetime, sys; d=datetime.datetime.fromisoformat(sys.argv[1]); sys.exit(0 if d.tzinfo else 1)' "$SHUTDOWN_AFTER"; then
+    echo "pi_worker.sh: invalid --shutdown-after '$SHUTDOWN_AFTER' (must be tz-aware ISO-8601)" >&2
+    exit 2
+  fi
+fi
+
+if [[ ! -d "$WORK_DIR" ]]; then
+  echo "pi_worker.sh: --cwd '$WORK_DIR' is not an existing directory" >&2
+  exit 2
+fi
 
 if [[ -z "$TOPIC" ]]; then
   echo "pi_worker.sh: --topic is required" >&2
@@ -71,6 +95,20 @@ fi
 
 validate_ident "--topic" "$TOPIC"
 validate_ident "--name" "$NAME"
+if [[ -n "$MODEL" ]] && { [[ "$MODEL" == *$'\n'* ]] || [[ "$MODEL" == *$'\r'* ]] || [[ "$MODEL" == -* ]]; }; then
+  echo "pi_worker.sh: invalid --model '$MODEL'" >&2
+  exit 2
+fi
+for ext in "${EXTENSIONS[@]}"; do
+  if [[ "$ext" != /* ]] || [[ "$ext" == *$'\n'* ]] || [[ "$ext" == *$'\r'* ]] || [[ -L "$ext" ]] || [[ ! -f "$ext" ]]; then
+    echo "pi_worker.sh: invalid --extension '$ext' (must be an absolute existing regular file)" >&2
+    exit 2
+  fi
+  if ! python3 -B -c 'import os, stat, sys; p = sys.argv[1]; rp = os.path.realpath(p); st = os.lstat(p); sys.exit(0 if rp == os.path.normpath(p) and stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and (st.st_mode & 0o022) == 0 else 1)' "$ext"; then
+    echo "pi_worker.sh: refusing unsafe --extension '$ext' (symlink in path, wrong owner, or writable)" >&2
+    exit 2
+  fi
+done
 
 # Sender identity is unauthenticated, so anyone who can write the board can forge a lead handoff,
 # and pi's stdout is posted back to it. A cloud-synced root widens "anyone" past this machine.
@@ -152,9 +190,13 @@ PY
 post_blocker() {
   local msg="$1"
   local reply_to="${2:-}"
+  local to_target="human"
+  if [[ -n "${LEAD_NAME:-}" ]] && [[ "$LEAD_NAME" != "human" ]]; then
+    to_target="${LEAD_NAME},human"
+  fi
   local -a args=(
     "$COMM_PY" --root "$ROOT" post
-    --topic "$TOPIC" --from "$NAME" --to human
+    --topic "$TOPIC" --from "$NAME" --to "$to_target"
     --type blocker --origin "$NAME" --body-file -
   )
   if [[ -n "$reply_to" ]]; then
@@ -230,13 +272,14 @@ PY
   python3 -B "$COMM_PY" --root "$ROOT" read --topic "$TOPIC" --to "$NAME" --json >"$MSGS_FILE"
 
   python3 -B - "$LEAD_NAME" "$CURSOR" "$MSGS_FILE" "$PROMPT_FILE" "$IDS_FILE" "$META_FILE" \
-    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" "$MAX_AGE" <<'PY'
+    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" "$MAX_AGE" "$SHUTDOWN_AFTER" <<'PY'
 import json, os, secrets, sys
 from datetime import datetime
 from pathlib import Path
 
-lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s, max_age_s = sys.argv[1:13]
+lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s, max_age_s, shutdown_after_s = sys.argv[1:14]
 max_age = float(max_age_s)
+shutdown_after = datetime.fromisoformat(shutdown_after_s) if shutdown_after_s else None
 
 
 def too_old(ts):
@@ -271,6 +314,14 @@ for m in unseen:
         ignored.append(f"{mid} (older than {int(max_age)}s)")
         continue
     if mtype == "shutdown" and sender and sender in (lead, "human"):
+        if shutdown_after is not None:
+            try:
+                mts = datetime.fromisoformat(m.get("ts", ""))
+                if mts.tzinfo is not None and mts < shutdown_after:
+                    ignored.append(f"{mid} (shutdown before start)")
+                    continue
+            except (TypeError, ValueError):
+                pass
         shutdown_sender = sender
         continue
     if not lead or sender != lead:
@@ -363,19 +414,37 @@ PY
       : >"$PI_ERR"
       chmod 0600 "$PI_OUT" "$PI_ERR"
 
+      PI_ARGS=(-p --no-session --no-extensions --no-mcp --no-approve --no-prompt-templates --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR")
+      if [[ "$(realpath -m -- "$WORK_DIR")" != "$(realpath -m -- "$REPO_ROOT")" ]]; then
+        PI_ARGS+=(--no-context-files)
+      fi
+      for ext in "${EXTENSIONS[@]}"; do
+        PI_ARGS+=(-e "$ext")
+      done
+      if [[ -n "$MODEL" ]]; then
+        PI_ARGS+=(--model "$MODEL")
+      fi
+      PI_ENV_SCRUB=(
+        -u ANTIGRAVITY_ACP_BIN -u NOAGY_ACP_BIN
+        -u ANTIGRAVITY_ACP_AUTO_APPROVE -u NOAGY_ACP_AUTO_APPROVE
+        -u ANTIGRAVITY_ACP_DANGEROUSLY_SKIP_PERMISSIONS -u NOAGY_ACP_DANGEROUSLY_SKIP_PERMISSIONS
+        -u ANTIGRAVITY_ACP_ADD_DIRS -u NOAGY_ACP_ADD_DIRS
+        -u ANTIGRAVITY_ACP_MODE -u NOAGY_ACP_MODE
+      )
+      if [[ "$HAS_BASH" != "1" ]]; then
+        PI_ENV_SCRUB+=(ANTIGRAVITY_ACP_MODE=plan)
+      fi
       set +e
       if [[ "$HAS_BASH" == "1" ]]; then
         (
-          cd "$REPO_ROOT"
-          pi -p --no-session --no-extensions --no-mcp \
-            --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR" <"$PROMPT_FILE"
+          cd "$WORK_DIR"
+          env "${PI_ENV_SCRUB[@]}" pi "${PI_ARGS[@]}" <"$PROMPT_FILE"
         )
         PI_RC=$?
       else
         (
-          cd "$REPO_ROOT"
-          pi -p --no-session --no-extensions --no-mcp \
-            --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR" <"$PROMPT_FILE" >"$PI_OUT" 2>"$PI_ERR"
+          cd "$WORK_DIR"
+          env "${PI_ENV_SCRUB[@]}" pi "${PI_ARGS[@]}" <"$PROMPT_FILE" >"$PI_OUT" 2>"$PI_ERR"
         )
         PI_RC=$?
       fi
@@ -384,7 +453,16 @@ PY
       if [[ "$PI_RC" -ne 0 ]]; then
         ERR_SNIP=""
         if [[ -s "$PI_ERR" ]]; then
-          ERR_SNIP="$(head -c 2000 "$PI_ERR")"
+          ERR_SNIP="$(python3 -B - "$PI_ERR" "$KEY_FILE" <<'PY'
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+key = Path(sys.argv[2]).read_bytes().strip().lower()
+leaked = bool(key) and key in raw.lower()
+print("[withheld: contained the board key; rotate the key]" if leaked else raw[:2000].decode("utf-8", "replace"))
+PY
+)"
         fi
         echo "pi_worker.sh: pi exited with code $PI_RC; posting blocker to human" >&2
         post_blocker "pi exited with code $PI_RC while processing handoff $LAST_ID.${ERR_SNIP:+$'\n\nstderr:\n'$ERR_SNIP}" "$LAST_ID"
