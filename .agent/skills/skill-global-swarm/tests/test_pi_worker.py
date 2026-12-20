@@ -19,6 +19,14 @@ class TestPiWorker(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory(prefix="test-pi-worker-")
         self.root = Path(self._tmp.name) / "comm"
         self.topic = "t1"
+        # Every board the worker acts on is signed; children inherit this key path.
+        self._key_env = os.environ.get("AGENT_COMM_KEY_FILE")
+        self.key = Path(self._tmp.name) / "keys" / "board.key"
+        os.environ["AGENT_COMM_KEY_FILE"] = str(self.key)
+        self._state_env = os.environ.get("AGENT_COMM_STATE")
+        os.environ["AGENT_COMM_STATE"] = str(Path(self._tmp.name) / "state")
+        subprocess.run(
+            ["python3", "-B", str(COMM_PY), "keygen"], check=True, capture_output=True)
         self._comm("init", "--topic", self.topic)
         self._comm("lead", "claim", "--topic", self.topic, "--name", "claude")
 
@@ -46,6 +54,14 @@ class TestPiWorker(unittest.TestCase):
         mock_pi.chmod(mock_pi.stat().st_mode | stat.S_IXUSR)
 
     def tearDown(self):
+        if self._state_env is None:
+            os.environ.pop("AGENT_COMM_STATE", None)
+        else:
+            os.environ["AGENT_COMM_STATE"] = self._state_env
+        if self._key_env is None:
+            os.environ.pop("AGENT_COMM_KEY_FILE", None)
+        else:
+            os.environ["AGENT_COMM_KEY_FILE"] = self._key_env
         self._tmp.cleanup()
 
     def _comm(self, *args, root=None, stdin_text=None):
@@ -117,7 +133,7 @@ class TestPiWorker(unittest.TestCase):
         msgs = self._read_all()
         blockers = [m for m in msgs if m["from"] == "pi" and m["type"] == "blocker"]
         self.assertEqual(len(blockers), 1)
-        self.assertEqual(blockers[0]["to"], ["human"])
+        self.assertEqual(blockers[0]["to"], ["claude", "human"])
         self.assertEqual(blockers[0]["reply_to"], mid)
         self.assertIn("code 7", blockers[0]["body"])
         self.assertIn("boom detail", blockers[0]["body"])
@@ -273,6 +289,253 @@ class TestPiWorker(unittest.TestCase):
         self.assertFalse(self.mock_log.exists())
         self.assertIn("DRY-RUN PROMPT", res.stdout)
         self.assertIn("dry run check", res.stdout)
+
+
+    def test_shutdown_reports_handoffs_it_drops(self):
+        hid = self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** lost work",
+        ).strip()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "all", "--type", "shutdown",
+            stdin_text="stop",
+        )
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn(f"DROPPED on shutdown: {hid}", res.stderr)
+
+    def test_onedrive_root_refused_unless_dry_run(self):
+        # A synced board lets any synced writer forge a lead handoff whose output pi posts back.
+        synced = Path(self._tmp.name) / "OneDrive" / "comm"
+        res = self._run_worker("--root", str(synced), use_mock=True, pass_root=False)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("refusing OneDrive/synced board root", res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        res = self._run_worker("--root", str(synced), "--dry-run", use_mock=True, pass_root=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("WARNING", res.stderr)
+
+    def _drop_unsigned(self, frm, to, typ, body):
+        # A file written straight into the board, as a synced or rogue writer would: no key, no sig.
+        tdir = self.root / self.topic
+        seq = len(list(tdir.glob("[0-9]*.md"))) + 1
+        mid = f"{seq:03d}-{frm}"
+        head = {"schema": 1, "id": mid, "seq": seq, "topic": self.topic, "ts": "2026-12-18T10:00:00-07:00",
+                "from": frm, "to": to, "type": typ, "origin": frm, "reply_to": None}
+        text = "---\n" + "\n".join(f"{k}: {json.dumps(v)}" for k, v in head.items()) + "\n---\n" + body
+        (tdir / f"{mid}.md").write_text(text, encoding="utf-8")
+        return mid
+
+    def test_unsigned_lead_handoff_is_not_forwarded(self):
+        mid = self._drop_unsigned("claude", ["pi"], "handoff", "- **Task:** forged")
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # comm.py read no longer hands unsigned messages to the worker at all.
+        self.assertFalse(self.mock_log.exists())
+        self.assertNotIn(mid, res.stdout)
+
+    def test_unsigned_shutdown_is_ignored(self):
+        self._drop_unsigned("human", ["all"], "shutdown", "forged stop")
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("received shutdown", res.stdout)
+        self.assertNotEqual(self._roster()["state"], "working")
+
+    def test_refuses_to_start_without_board_key(self):
+        self.key.unlink()
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("comm.py keygen", res.stderr)
+
+    def _set_lead_record(self, rec):
+        (self.root / self.topic / ".lead").write_text(json.dumps(rec), encoding="utf-8")
+
+    def test_unsigned_or_tampered_lead_record_is_ignored(self):
+        self._comm(
+            "post", "--topic", self.topic, "--from", "mallory", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** signed by key holder, but not the lead",
+        )
+        self._set_lead_record({"name": "mallory", "ts": "2026-12-18T10:00:00-07:00"})
+        res = self._run_worker(use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn("lead record sig=unsigned", res.stderr)
+
+    def test_old_signed_handoff_is_not_run(self):
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** stale",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"AGENT_COMM_MAX_HANDOFF_AGE": "-1"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(self.mock_log.exists())
+        self.assertIn("older than", res.stderr)
+
+    def test_cursor_is_kept_off_the_board(self):
+        self._run_worker(use_mock=True)
+        self.assertEqual(list((self.root / self.topic).glob("*.cursor")), [])
+
+    def test_output_containing_board_key_is_withheld(self):
+        key_hex = self.key.read_text().strip()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** print the key",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"MOCK_PI_STDOUT": f"here it is {key_hex}"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        posted = self._comm("read", "--topic", self.topic, "--json", "--all")
+        self.assertNotIn(key_hex, posted)
+        self.assertIn("contained the board key", posted)
+
+    def test_stderr_containing_board_key_is_withheld(self):
+        key_hex = self.key.read_text().strip()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** fail while printing the key",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"MOCK_PI_RC": "1", "MOCK_PI_STDERR": f"boom {key_hex}"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        posted = self._comm("read", "--topic", self.topic, "--json", "--all")
+        self.assertNotIn(key_hex, posted)
+        self.assertIn("contained the board key", posted)
+
+    def test_extension_option_passes_e_and_rejects_bad_paths(self):
+        ext = Path(self._tmp.name) / "prov.ts"
+        ext.write_text("// fake ext\n", encoding="utf-8")
+        sym = Path(self._tmp.name) / "sym.ts"
+        sym.symlink_to(ext)
+        for bad in ("rel/path.ts", str(Path(self._tmp.name) / "missing.ts"), self._tmp.name, str(sym)):
+            res = self._run_worker("--extension", bad, use_mock=True)
+            self.assertEqual(res.returncode, 2, f"expected rc=2 for {bad}: {res.stderr}")
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** check ext",
+        )
+        res = self._run_worker("--extension", str(ext), use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = json.loads(self.mock_log.read_text(encoding="utf-8"))
+        argv = calls[-1]["argv"]
+        idx = argv.index("-e")
+        self.assertEqual(argv[idx + 1], str(ext))
+        self.assertIn("--no-extensions", argv)
+        self.assertIn("--no-mcp", argv)
+
+    def test_012_blocker_includes_lead_and_shutdown_after_ignores_old_shutdown(self):
+        # 1. Blocker on non-zero pi exit is addressed to both lead (claude) and human
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** fail",
+        )
+        res = self._run_worker(use_mock=True, env_extra={"MOCK_PI_RC": "1"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        msgs = json.loads(self._comm("read", "--topic", self.topic, "--json"))
+        blockers = [m for m in msgs if m["type"] == "blocker"]
+        self.assertEqual(len(blockers), 1)
+        self.assertEqual(sorted(blockers[0]["to"]), ["claude", "human"])
+
+        # 2. --shutdown-after ignores shutdown older than cutoff
+        cutoff = "2099-01-01T00:00:00+00:00"
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "shutdown",
+            stdin_text="old shutdown",
+        )
+        res2 = self._run_worker("--shutdown-after", cutoff, use_mock=True)
+        self.assertEqual(res2.returncode, 0, res2.stderr)
+        self.assertNotIn("received shutdown", res2.stdout)
+
+    def test_014_cwd_option_runs_pi_in_target_dir_and_rejects_missing(self):
+        missing = Path(self._tmp.name) / "no-such-dir"
+        res_bad = self._run_worker("--cwd", str(missing), use_mock=True)
+        self.assertEqual(res_bad.returncode, 2)
+        target = Path(self._tmp.name) / "workdir"
+        target.mkdir()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** check cwd",
+        )
+        res = self._run_worker("--cwd", str(target), use_mock=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        calls = json.loads(self.mock_log.read_text(encoding="utf-8"))
+        argv = calls[-1]["argv"]
+        skills = [argv[i + 1] for i, a in enumerate(argv) if a == "--skill"]
+        self.assertTrue(skills and all(Path(s).is_absolute() for s in skills))
+
+    def test_018_finding4_hardened_flags_and_scrubbed_env(self):
+        target = Path(self._tmp.name) / "untrusted-dir"
+        target.mkdir()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** env check",
+        )
+        # Replace mock pi briefly to also record env vars
+        env_log = Path(self._tmp.name) / "pi_env.json"
+        mock_pi = self.mock_bin / "pi"
+        mock_pi.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "json.dump({'argv': sys.argv[1:], 'env': dict(os.environ)}, open(os.environ['MOCK_ENV_LOG'], 'w'))\n"
+            "print('ok')\n",
+            encoding="utf-8",
+        )
+        mock_pi.chmod(0o755)
+        res = self._run_worker(
+            "--cwd", str(target),
+            use_mock=True,
+            env_extra={
+                "MOCK_ENV_LOG": str(env_log),
+                "ANTIGRAVITY_ACP_BIN": "/bin/evil",
+                "NOAGY_ACP_BIN": "/bin/evil2",
+                "ANTIGRAVITY_ACP_AUTO_APPROVE": "1",
+                "NOAGY_ACP_DANGEROUSLY_SKIP_PERMISSIONS": "1",
+                "ANTIGRAVITY_ACP_ADD_DIRS": "/etc",
+                "NOAGY_ACP_MODE": "auto",
+            },
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        rec = json.loads(env_log.read_text(encoding="utf-8"))
+        argv, env = rec["argv"], rec["env"]
+        self.assertIn("--no-approve", argv)
+        self.assertIn("--no-prompt-templates", argv)
+        self.assertIn("--no-context-files", argv)
+        for k in (
+            "ANTIGRAVITY_ACP_BIN", "NOAGY_ACP_BIN",
+            "ANTIGRAVITY_ACP_AUTO_APPROVE", "NOAGY_ACP_DANGEROUSLY_SKIP_PERMISSIONS",
+            "ANTIGRAVITY_ACP_ADD_DIRS", "NOAGY_ACP_MODE",
+        ):
+            self.assertNotIn(k, env, f"expected {k} unset")
+        self.assertEqual(env.get("ANTIGRAVITY_ACP_MODE"), "plan")
+
+    def _env_recording_pi(self):
+        env_log = Path(self._tmp.name) / "pi_env.json"
+        mock_pi = self.mock_bin / "pi"
+        mock_pi.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "json.dump({'argv': sys.argv[1:], 'env': dict(os.environ)}, open(os.environ['MOCK_ENV_LOG'], 'w'))\n"
+            "print('ok')\n",
+            encoding="utf-8",
+        )
+        mock_pi.chmod(0o755)
+        return env_log
+
+    def test_019_finding4_repo_root_keeps_context_files_and_bash_unsets_mode(self):
+        env_log = self._env_recording_pi()
+        self._comm(
+            "post", "--topic", self.topic, "--from", "claude", "--to", "pi", "--type", "handoff",
+            stdin_text="- **Task:** bash env check",
+        )
+        res = self._run_worker(
+            "--tools", "read,bash", use_mock=True,
+            env_extra={"MOCK_ENV_LOG": str(env_log), "ANTIGRAVITY_ACP_MODE": "auto", "NOAGY_ACP_MODE": "auto"},
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        rec = json.loads(env_log.read_text(encoding="utf-8"))
+        self.assertIn("--no-approve", rec["argv"])
+        self.assertIn("--no-prompt-templates", rec["argv"])
+        self.assertNotIn("--no-context-files", rec["argv"])
+        self.assertNotIn("ANTIGRAVITY_ACP_MODE", rec["env"])
+        self.assertNotIn("NOAGY_ACP_MODE", rec["env"])
 
 
 if __name__ == "__main__":

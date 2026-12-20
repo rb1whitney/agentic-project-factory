@@ -17,6 +17,11 @@ TIMEOUT="1800"
 INTERVAL="2"
 ROOT="${AGENT_COMM_ROOT:-$REPO_ROOT/.agent/comm}"
 TOOLS="read"
+MODEL=""
+EXTENSIONS=()
+SHUTDOWN_AFTER=""
+WORK_DIR="$REPO_ROOT"
+MAX_AGE="${AGENT_COMM_MAX_HANDOFF_AGE:-86400}"
 DRY_RUN="0"
 ONCE="0"
 
@@ -31,6 +36,10 @@ Options:
   --interval SECONDS  wait poll interval (default: 2)
   --root PATH         Board root directory (default: $AGENT_COMM_ROOT or <repo>/.agent/comm)
   --tools LIST        Comma-separated pi --tools allowlist (default: read; opt in explicitly for edit,write,bash)
+  --model MODEL       Optional pi --model override
+  --extension PATH    Optional repeatable extension file (absolute regular file), passed as -e PATH
+  --shutdown-after TS Ignore shutdown messages older than ISO-8601 timestamp TS
+  --cwd DIR           Working directory for pi (default: repository root)
   --dry-run           Print constructed prompt instead of invoking `pi -p`
   --once              Process at most one wake cycle (for smoke testing)
   -h, --help          Show this help
@@ -55,12 +64,28 @@ while [[ $# -gt 0 ]]; do
     --interval) INTERVAL="${2:?--interval requires a value}"; shift 2 ;;
     --root) ROOT="${2:?--root requires a value}"; shift 2 ;;
     --tools) TOOLS="${2:?--tools requires a value}"; shift 2 ;;
+    --model) MODEL="${2:?--model requires a value}"; shift 2 ;;
+    --extension) EXTENSIONS+=("${2:?--extension requires a value}"); shift 2 ;;
+    --shutdown-after) SHUTDOWN_AFTER="${2:?--shutdown-after requires a value}"; shift 2 ;;
+    --cwd) WORK_DIR="${2:?--cwd requires a value}"; shift 2 ;;
     --dry-run) DRY_RUN="1"; shift ;;
     --once) ONCE="1"; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "pi_worker.sh: unknown argument '$1'" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+if [[ -n "$SHUTDOWN_AFTER" ]]; then
+  if ! python3 -B -c 'import datetime, sys; d=datetime.datetime.fromisoformat(sys.argv[1]); sys.exit(0 if d.tzinfo else 1)' "$SHUTDOWN_AFTER"; then
+    echo "pi_worker.sh: invalid --shutdown-after '$SHUTDOWN_AFTER' (must be tz-aware ISO-8601)" >&2
+    exit 2
+  fi
+fi
+
+if [[ ! -d "$WORK_DIR" ]]; then
+  echo "pi_worker.sh: --cwd '$WORK_DIR' is not an existing directory" >&2
+  exit 2
+fi
 
 if [[ -z "$TOPIC" ]]; then
   echo "pi_worker.sh: --topic is required" >&2
@@ -70,8 +95,32 @@ fi
 
 validate_ident "--topic" "$TOPIC"
 validate_ident "--name" "$NAME"
+if [[ -n "$MODEL" ]] && { [[ "$MODEL" == *$'\n'* ]] || [[ "$MODEL" == *$'\r'* ]] || [[ "$MODEL" == -* ]]; }; then
+  echo "pi_worker.sh: invalid --model '$MODEL'" >&2
+  exit 2
+fi
+for ext in "${EXTENSIONS[@]}"; do
+  if [[ "$ext" != /* ]] || [[ "$ext" == *$'\n'* ]] || [[ "$ext" == *$'\r'* ]] || [[ -L "$ext" ]] || [[ ! -f "$ext" ]]; then
+    echo "pi_worker.sh: invalid --extension '$ext' (must be an absolute existing regular file)" >&2
+    exit 2
+  fi
+  if ! python3 -B -c 'import os, stat, sys; p = sys.argv[1]; rp = os.path.realpath(p); st = os.lstat(p); sys.exit(0 if rp == os.path.normpath(p) and stat.S_ISREG(st.st_mode) and st.st_uid == os.geteuid() and (st.st_mode & 0o022) == 0 else 1)' "$ext"; then
+    echo "pi_worker.sh: refusing unsafe --extension '$ext' (symlink in path, wrong owner, or writable)" >&2
+    exit 2
+  fi
+done
 
-if [[ "$ROOT" == *"OneDrive"* ]] || [[ "$ROOT" == /mnt/* ]]; then
+# Sender identity is unauthenticated, so anyone who can write the board can forge a lead handoff,
+# and pi's stdout is posted back to it. A cloud-synced root widens "anyone" past this machine.
+# Resolve first and compare case-insensitively: DrvFs matches any case and a symlink can hide the target.
+ROOT_REAL="$(realpath -m -- "$ROOT")"
+ROOT_LC="${ROOT_REAL,,}"
+if [[ "$ROOT_LC" == *onedrive* || "$ROOT_LC" == *dropbox* || "$ROOT_LC" == *"google drive"* || "$ROOT_LC" == *icloud* ]] \
+  && [[ "$DRY_RUN" != "1" ]]; then
+  echo "pi_worker.sh: refusing OneDrive/synced board root '$ROOT'; set AGENT_COMM_ROOT=~/.cache/agent-comm (0700) or use --dry-run" >&2
+  exit 2
+fi
+if [[ "$ROOT_LC" == *onedrive* ]] || [[ "$ROOT_REAL" == /mnt/* ]]; then
   echo "pi_worker.sh: WARNING: board root '$ROOT' is on OneDrive or /mnt/; recommend local ext4 AGENT_COMM_ROOT=~/.cache/agent-comm (0700)" >&2
 fi
 
@@ -80,12 +129,20 @@ if [[ ! -f "$COMM_PY" ]]; then
   exit 1
 fi
 
+# Only messages signed with the board key are acted on, so without a key nothing could be trusted.
+KEY_FILE="${AGENT_COMM_KEY_FILE:-$HOME/.config/agent-comm/board.key}"
+if [[ "$DRY_RUN" != "1" ]] && [[ ! -f "$KEY_FILE" ]]; then
+  echo "pi_worker.sh: no board key at '$KEY_FILE'; run 'comm.py keygen' (or bin/comm keygen) first" >&2
+  exit 2
+fi
+
 if [[ "$DRY_RUN" != "1" ]] && ! command -v pi >/dev/null 2>&1; then
   echo "pi_worker.sh: 'pi' binary not found on PATH (use --dry-run to inspect prompts)" >&2
   exit 1
 fi
 
-CURSOR="$ROOT/$TOPIC/$NAME.cursor"
+# The cursor lives off the board (comm.py state dir) so a board writer cannot replay or suppress messages.
+CURSOR="$(python3 -B "$COMM_PY" --root "$ROOT" cursor-path --topic "$TOPIC" --name "$NAME")"
 TMP_DIR="$(mktemp -d -t pi-worker-XXXXXX)"
 chmod 0700 "$TMP_DIR"
 
@@ -133,9 +190,13 @@ PY
 post_blocker() {
   local msg="$1"
   local reply_to="${2:-}"
+  local to_target="human"
+  if [[ -n "${LEAD_NAME:-}" ]] && [[ "$LEAD_NAME" != "human" ]]; then
+    to_target="${LEAD_NAME},human"
+  fi
   local -a args=(
     "$COMM_PY" --root "$ROOT" post
-    --topic "$TOPIC" --from "$NAME" --to human
+    --topic "$TOPIC" --from "$NAME" --to "$to_target"
     --type blocker --origin "$NAME" --body-file -
   )
   if [[ -n "$reply_to" ]]; then
@@ -182,7 +243,13 @@ import json, sys
 from pathlib import Path
 try:
     raw = Path(sys.argv[1]).read_text(encoding="utf-8").strip()
-    print(json.loads(raw).get("name", "") if raw else "")
+    rec = json.loads(raw) if raw else {}
+    # .lead sits on the board; only a record signed with the board key names the lead.
+    if rec.get("sig_status") != "valid":
+        print(f"pi_worker.sh: WARNING: lead record sig={rec.get('sig_status')}; ignoring it", file=sys.stderr)
+        print("")
+    else:
+        print(rec.get("name", ""))
 except Exception as exc:
     print(f"pi_worker.sh: WARNING: corrupt .lead JSON: {exc}", file=sys.stderr)
     print("")
@@ -205,11 +272,23 @@ PY
   python3 -B "$COMM_PY" --root "$ROOT" read --topic "$TOPIC" --to "$NAME" --json >"$MSGS_FILE"
 
   python3 -B - "$LEAD_NAME" "$CURSOR" "$MSGS_FILE" "$PROMPT_FILE" "$IDS_FILE" "$META_FILE" \
-    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" <<'PY'
+    "$TOPIC" "$NAME" "$ROOT" "$TOOLS" "$HAS_BASH" "$MAX_AGE" "$SHUTDOWN_AFTER" <<'PY'
 import json, os, secrets, sys
+from datetime import datetime
 from pathlib import Path
 
-lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s = sys.argv[1:12]
+lead, cur_s, msgs_s, prompt_s, ids_s, meta_s, topic, name, root, tools, has_bash_s, max_age_s, shutdown_after_s = sys.argv[1:14]
+max_age = float(max_age_s)
+shutdown_after = datetime.fromisoformat(shutdown_after_s) if shutdown_after_s else None
+
+
+def too_old(ts):
+    # Signed but stale: a replayed old handoff or shutdown must not act now.
+    try:
+        when = datetime.fromisoformat(ts)
+        return when.tzinfo is None or (datetime.now().astimezone() - when).total_seconds() > max_age
+    except (TypeError, ValueError):
+        return True
 has_bash = has_bash_s == "1"
 cur = Path(cur_s)
 seen = set(cur.read_text(encoding="utf-8").split()) if cur.exists() else set()
@@ -226,7 +305,23 @@ for m in unseen:
     mid = m.get("id", "?")
     sender = m.get("from", "")
     mtype = m.get("type", "")
+    sig = m.get("sig_status", "nokey")
+    if sig != "valid":
+        # Sender names are claims; only a valid board-key signature makes "lead" or "human" mean anything.
+        ignored.append(f"{mid} (sig={sig})")
+        continue
+    if too_old(m.get("ts")):
+        ignored.append(f"{mid} (older than {int(max_age)}s)")
+        continue
     if mtype == "shutdown" and sender and sender in (lead, "human"):
+        if shutdown_after is not None:
+            try:
+                mts = datetime.fromisoformat(m.get("ts", ""))
+                if mts.tzinfo is not None and mts < shutdown_after:
+                    ignored.append(f"{mid} (shutdown before start)")
+                    continue
+            except (TypeError, ValueError):
+                pass
         shutdown_sender = sender
         continue
     if not lead or sender != lead:
@@ -239,6 +334,9 @@ for m in unseen:
 
 if ignored:
     print("IGNORED: " + ", ".join(ignored), file=sys.stderr)
+if shutdown_sender and actionable:
+    # Shutdown wins, but say which handoffs it cost so the lead can re-assign them.
+    print("DROPPED on shutdown: " + ", ".join(m["id"] for m in actionable), file=sys.stderr)
 
 if shutdown_sender:
     action = "SHUTDOWN"
@@ -316,19 +414,37 @@ PY
       : >"$PI_ERR"
       chmod 0600 "$PI_OUT" "$PI_ERR"
 
+      PI_ARGS=(-p --no-session --no-extensions --no-mcp --no-approve --no-prompt-templates --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR")
+      if [[ "$(realpath -m -- "$WORK_DIR")" != "$(realpath -m -- "$REPO_ROOT")" ]]; then
+        PI_ARGS+=(--no-context-files)
+      fi
+      for ext in "${EXTENSIONS[@]}"; do
+        PI_ARGS+=(-e "$ext")
+      done
+      if [[ -n "$MODEL" ]]; then
+        PI_ARGS+=(--model "$MODEL")
+      fi
+      PI_ENV_SCRUB=(
+        -u ANTIGRAVITY_ACP_BIN -u NOAGY_ACP_BIN
+        -u ANTIGRAVITY_ACP_AUTO_APPROVE -u NOAGY_ACP_AUTO_APPROVE
+        -u ANTIGRAVITY_ACP_DANGEROUSLY_SKIP_PERMISSIONS -u NOAGY_ACP_DANGEROUSLY_SKIP_PERMISSIONS
+        -u ANTIGRAVITY_ACP_ADD_DIRS -u NOAGY_ACP_ADD_DIRS
+        -u ANTIGRAVITY_ACP_MODE -u NOAGY_ACP_MODE
+      )
+      if [[ "$HAS_BASH" != "1" ]]; then
+        PI_ENV_SCRUB+=(ANTIGRAVITY_ACP_MODE=plan)
+      fi
       set +e
       if [[ "$HAS_BASH" == "1" ]]; then
         (
-          cd "$REPO_ROOT"
-          pi -p --no-session --no-extensions --no-mcp \
-            --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR" <"$PROMPT_FILE"
+          cd "$WORK_DIR"
+          env "${PI_ENV_SCRUB[@]}" pi "${PI_ARGS[@]}" <"$PROMPT_FILE"
         )
         PI_RC=$?
       else
         (
-          cd "$REPO_ROOT"
-          pi -p --no-session --no-extensions --no-mcp \
-            --tools "$TOOLS" --skill "$SKILL_DIR" --skill "$COMM_SKILL_DIR" <"$PROMPT_FILE" >"$PI_OUT" 2>"$PI_ERR"
+          cd "$WORK_DIR"
+          env "${PI_ENV_SCRUB[@]}" pi "${PI_ARGS[@]}" <"$PROMPT_FILE" >"$PI_OUT" 2>"$PI_ERR"
         )
         PI_RC=$?
       fi
@@ -337,16 +453,33 @@ PY
       if [[ "$PI_RC" -ne 0 ]]; then
         ERR_SNIP=""
         if [[ -s "$PI_ERR" ]]; then
-          ERR_SNIP="$(head -c 2000 "$PI_ERR")"
-        fi
-        echo "pi_worker.sh: pi exited with code $PI_RC; posting blocker to human" >&2
-        post_blocker "pi exited with code $PI_RC while processing handoff $LAST_ID.${ERR_SNIP:+$'\n\nstderr:\n'$ERR_SNIP}" "$LAST_ID"
-      elif [[ "$HAS_BASH" != "1" ]]; then
-        python3 -B - "$PI_OUT" "$TMP_DIR/reply_body.txt" <<'PY'
+          ERR_SNIP="$(python3 -B - "$PI_ERR" "$KEY_FILE" <<'PY'
 import sys
 from pathlib import Path
 
 raw = Path(sys.argv[1]).read_bytes()
+key = Path(sys.argv[2]).read_bytes().strip().lower()
+leaked = bool(key) and key in raw.lower()
+print("[withheld: contained the board key; rotate the key]" if leaked else raw[:2000].decode("utf-8", "replace"))
+PY
+)"
+        fi
+        echo "pi_worker.sh: pi exited with code $PI_RC; posting blocker to human" >&2
+        post_blocker "pi exited with code $PI_RC while processing handoff $LAST_ID.${ERR_SNIP:+$'\n\nstderr:\n'$ERR_SNIP}" "$LAST_ID"
+      elif [[ "$HAS_BASH" != "1" ]]; then
+        set +e
+        python3 -B - "$PI_OUT" "$TMP_DIR/reply_body.txt" "$KEY_FILE" <<'PY'
+import sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+# A relayed instruction can make pi print the board key; never post anything that carries it.
+try:
+    key_hex = Path(sys.argv[3]).read_text(encoding="ascii").strip().lower()
+except OSError:
+    key_hex = ""
+if key_hex and key_hex.encode("ascii") in raw.lower():
+    sys.exit(3)
 limit = 59000
 if not raw.strip():
     out = b"(empty response from pi)\n"
@@ -356,6 +489,16 @@ else:
     out = raw
 Path(sys.argv[2]).write_bytes(out)
 PY
+        SCAN_RC=$?
+        set -e
+        if [[ "$SCAN_RC" -eq 3 ]]; then
+          echo "pi_worker.sh: pi output contained the board key; not posting it" >&2
+          post_blocker "pi output for handoff $LAST_ID contained the board key and was withheld; rotate the key." "$LAST_ID"
+          python3 -B "$COMM_PY" --root "$ROOT" roster --topic "$TOPIC" --name "$NAME" --state waiting --role member
+          advance_cursor "$IDS_FILE"
+          [[ "$ONCE" == "1" ]] && exit 0
+          continue
+        fi
         set +e
         python3 -B "$COMM_PY" --root "$ROOT" post \
           --topic "$TOPIC" --from "$NAME" --to "$LEAD_NAME" \
