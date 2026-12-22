@@ -4,6 +4,8 @@ Read when starting or monitoring a shared Claude Code, Antigravity (`agy`), and 
 
 ## 0. Two-Command Start
 
+Not sure who to bring in? `bin/swarm who --topic my-task` lists the harnesses and models on this machine, with the command to start each. A small, clear fix needs no swarm.
+
 ```bash
 bin/swarm up agy --topic my-task
 bin/swarm up pi --topic my-task
