@@ -19,6 +19,7 @@ REPO_ROOT = SCRIPT_DIR.parents[3]
 COMM_DIR = REPO_ROOT / ".agent/skills/skill-agent-comm/scripts"
 sys.path.insert(0, str(COMM_DIR))
 import comm  # noqa: E402
+import who  # noqa: E402
 
 SESSION = "swarm"
 DEFAULT_AGY_MODEL = "gemini-helium-medium"
@@ -701,6 +702,12 @@ def cmd_down(args):
     return 0
 
 
+def cmd_who(args):
+    comm._name(args.topic, "topic")
+    print("\n".join(who.describe(args.host, args.topic)))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="swarm", description="Launch and manage agy and pi swarm members.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -712,6 +719,9 @@ def main(argv=None):
     up.add_argument("--cwd")
     up.add_argument("--write", action="store_true")
     up.add_argument("--read-only", action="store_true")
+    wh = sub.add_parser("who")
+    wh.add_argument("--host", choices=who.KINDS)
+    wh.add_argument("--topic", default="main")
     st = sub.add_parser("status")
     st.add_argument("--topic")
     vw = sub.add_parser("view")
@@ -722,7 +732,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         dispatch = {
-            "up": cmd_up, "status": cmd_status, "view": cmd_view, "down": cmd_down, "_dispatch": cmd_dispatch,
+            "up": cmd_up, "who": cmd_who, "status": cmd_status, "view": cmd_view, "down": cmd_down,
+            "_dispatch": cmd_dispatch,
         }
         return dispatch[a.cmd](a)
     except comm.CommError as e:

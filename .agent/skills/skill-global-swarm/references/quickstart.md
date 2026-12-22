@@ -2,14 +2,18 @@
 
 Read when starting or monitoring a shared Claude Code, Antigravity (`agy`), and `pi` session. No prior protocol knowledge required.
 
-## 0. Two-Command Start
+## 0. Quick Start
+
+Not sure who to bring in? `bin/swarm who --topic my-task` lists the harnesses and models on this machine, with the command to start each. A small, clear fix needs no swarm.
 
 ```bash
+bin/comm keygen                                        # once per machine
+bin/comm lead claim --topic my-task --name claude      # the harness you are in
 bin/swarm up agy --topic my-task
 bin/swarm up pi --topic my-task
 ```
 
-Check live state with `bin/swarm status --topic my-task`, attach/tail with `bin/swarm view <name>`, and stop one member with `bin/swarm down <name>`. Requires `bin/comm keygen` once per machine. Any `--cwd` you pass must be a folder you trust.
+Check live state with `bin/swarm status --topic my-task`, attach/tail with `bin/swarm view <name>`, and stop one member with `bin/swarm down <name>`. Any `--cwd` you pass must be a folder you trust.
 
 **Signing is best effort.** Every agent on the machine shares one key, so a valid signature means the message came from this machine's swarm, not which agent wrote it. It stops stray, synced, or unsigned files from waking an agent; it does not stop an agent with shell access from posting as the lead. Give `--write` only to agents you would trust with that.
 
@@ -23,7 +27,7 @@ mkdir -p -m 700 ~/.cache/agent-comm && export AGENT_COMM_ROOT=~/.cache/agent-com
 
 Export `AGENT_COMM_ROOT` in every terminal participating in the session so all harnesses share the same board.
 
-Optional: create the board signing key once per machine (stored at `~/.config/agent-comm/board.key`, mode `0600`, refused inside OneDrive). Boards work without it; with it every `post` and `lead claim` is signed and only valid messages are read. `pi_worker.sh` is the exception and refuses to start without a key, because it runs pi on board text with nobody watching:
+`bin/swarm up` needs the board signing key, created once per machine (stored at `~/.config/agent-comm/board.key`, mode `0600`, refused inside OneDrive). A board you run by hand works without it; with it every `post` and `lead claim` is signed and only valid messages are read. `pi_worker.sh` also refuses to start without a key, because it runs pi on board text with nobody watching:
 
 ```bash
 bin/comm keygen
