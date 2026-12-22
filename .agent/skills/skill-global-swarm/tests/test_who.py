@@ -36,7 +36,10 @@ class WhoTest(unittest.TestCase):
         text = "\n".join(who.describe("claude", "t1"))
         for line in ("  claude  haiku (small), sonnet (medium), opus (large)",
                      "  agy     claude-opus-5-high, gem-4-(medium|high)",
-                     "  pi      acme/: small-2", "          zed/: big", "  2. only claude: one login",
+                     "  pi      acme/: small-2", "          zed/: big",
+                     "  2. only claude: open more sessions of it and have each join the topic",
+                     "     bin/comm lead claim --topic t1 --name claude",
+                     "  `up agy` also needs herdr, which is not on PATH.",
                      "     bin/swarm up agy --topic t1 --model gem-4-medium",
                      "     bin/swarm up agy --topic t1 --model gem-4-medium --read-only"):
             self.assertIn(f"{line}\n", text)
@@ -50,9 +53,14 @@ class WhoTest(unittest.TestCase):
 
     def test_one_harness_and_none(self):
         self.have(claude="")
-        self.assertFalse([line for line in who.describe(None, "t1") if "bin/swarm" in line])
+        self.assertFalse([line for line in who.describe(None, "t1") if "bin/swarm up" in line])
         (self.bin / "claude").unlink()
         self.assertEqual(who.describe(None, "t1"), ["None of claude, agy or pi is on PATH."])
+
+    def test_a_harness_that_is_too_slow_is_not_said_to_have_no_models(self):
+        self.have(claude="", agy="import time; time.sleep(9)")
+        with mock.patch.object(who, "SECONDS", 0.2):
+            self.assertIn("  agy     did not list its models in time; run this again", who.describe("claude", "t1"))
 
     def test_a_harness_that_gives_no_list_is_still_offered(self):
         self.have(claude="", agy="raise SystemExit(3)")
