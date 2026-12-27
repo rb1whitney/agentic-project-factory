@@ -38,11 +38,11 @@ A project's own `AGENTS.md` or `CLAUDE.md` takes precedence over this baseline; 
 ## Proof & evidence discipline
 
 - Treat green unit-test counts as necessary, not sufficient: agents can game tests. For every behavioral change or security boundary, include a **negative/falsification check** proving the guard rejects invalid/unauthorized input for the right reason (not DNS, timeout, or network drop).
-- Prefer **red-to-green receipts**: capture the failing reproduction or baseline check *before* editing and the passing check *after*, bound to the exact diff/commit SHA.
-- Emit a concise **proof table** before declaring a PR/task done: `Claim / Requirement | File:Line | Command & Exit Code | Evidence / Gap`. List pre-existing baseline failures and unverified paths explicitly under **Gaps** — never hide them inside a pass summary.
+- **Required red-to-green receipts:** capture the failing reproduction or baseline check *before* editing and the passing check *after*, bound to the exact diff/commit SHA.
+- **Required proof table before claiming done:** `Claim / Requirement | File:Line | Command & Exit Code | Evidence / Gap`. List pre-existing baseline failures, skipped checks, and unverified paths explicitly under **Gaps** — never hide them inside a pass summary.
 - Separate **authoring** from **verification**: rely on harness- or CI-executed checks and independent review, never an agent's self-reported pass.
 - For high-stakes invariants (state machines, auth/IAM, network/mTLS policy, migrations), write an explicit spec/invariant check (schema, AST rule, policy test, or formal check) rather than example-only unit tests.
-- Maintain an in-flight hash-chained proof ledger (`<topic>.proof.jsonl`, see `skill-proof-ledger`) for non-trivial changes and swarm runs: unsigned by default, optional HMAC signing via `--sign-proof` when `board.key` is configured and requested.
+- **Required in-flight proof ledger (single-agent and swarm):** record every code, config, or infra change in `<topic>.proof.jsonl` (see `skill-proof-ledger`) and output its verified proof table + `Root:` hash before claiming done. Unsigned by default; optional HMAC signing via `--sign-proof` when `board.key` is configured and requested. Pure read-only Q&A requires no ledger.
 
 ## Work log
 
