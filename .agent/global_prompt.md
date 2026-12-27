@@ -35,6 +35,15 @@ A project's own `AGENTS.md` or `CLAUDE.md` takes precedence over this baseline; 
 - Treat the semantic graph as a map, not ground truth: a missing edge doesn't prove there's no caller. Before deleting, renaming, or changing a signature, confirm with `rg` (dynamic dispatch, reflection, string lookups, generated code, config, and other repos won't show in the graph).
 - In reports, label which findings came from the graph and which you confirmed in source, and flag the graph as stale if it was built before the latest commit.
 
+## Proof & evidence discipline
+
+- Treat green unit-test counts as necessary, not sufficient: agents can game tests. For every behavioral change or security boundary, include a **negative/falsification check** proving the guard rejects invalid/unauthorized input for the right reason (not DNS, timeout, or network drop).
+- Prefer **red-to-green receipts**: capture the failing reproduction or baseline check *before* editing and the passing check *after*, bound to the exact diff/commit SHA.
+- Emit a concise **proof table** before declaring a PR/task done: `Claim / Requirement | File:Line | Command & Exit Code | Evidence / Gap`. List pre-existing baseline failures and unverified paths explicitly under **Gaps** — never hide them inside a pass summary.
+- Separate **authoring** from **verification**: rely on harness- or CI-executed checks and independent review, never an agent's self-reported pass.
+- For high-stakes invariants (state machines, auth/IAM, network/mTLS policy, migrations), write an explicit spec/invariant check (schema, AST rule, policy test, or formal check) rather than example-only unit tests.
+- Maintain an in-flight hash-chained proof ledger (`<topic>.proof.jsonl`, see `skill-proof-ledger`) for non-trivial changes and swarm runs: unsigned by default, optional HMAC signing via `--sign-proof` when `board.key` is configured and requested.
+
 ## Work log
 
 - Keep a running log in `.github/agent-worklog.md` at the project root when present, using a real timestamp from `date`.
