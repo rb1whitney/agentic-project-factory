@@ -44,6 +44,21 @@ A project's own `AGENTS.md` or `CLAUDE.md` takes precedence over this baseline; 
 - For high-stakes invariants (state machines, auth/IAM, network/mTLS policy, migrations), write an explicit spec/invariant check (schema, AST rule, policy test, or formal check) rather than example-only unit tests.
 - **Required in-flight proof ledger (single-agent and swarm):** record every code, config, or infra change in `<topic>.proof.jsonl` (see `skill-proof-ledger`) and output its verified proof table + `Root:` hash before claiming done. Unsigned by default; optional HMAC signing via `--sign-proof` when `board.key` is configured and requested. Pure read-only Q&A requires no ledger.
 
+## Cross-agent review (team sessions)
+
+- When working as a team, the reviewer is a different agent type from the author: agy reviews Claude's work, Claude reviews agy's. Work by any other agent goes to whichever of the two did not write it. An agent never signs off on its own work.
+- Ask for the review automatically once the author's checks pass, before a PR is called ready.
+- One reviewer, one pass, all concerns, in this order:
+  1. Security: identity and trust, secrets, exposure, checks that pass when they should fail
+  2. Reliability: failure, retry, rollback, turning a feature off, cost left behind
+  3. Architecture: blast radius, shared account-wide settings, reuse, coupling
+  4. Usability: setup steps, defaults, error messages, docs that match the code
+- Hand over the diff, intended behavior, checks already run and known gaps. Never hand over secrets or live-account details.
+- Findings give severity, `file:line`, how it fails and how to reproduce it. Leave out style.
+- The author reproduces each finding before fixing it, and says why when rejecting one. The reviewer rechecks only blockers, once; anything still disputed goes to the user.
+- If the other agent is not in the session, say the work has no independent review. Do not launch one without approval.
+- A review never authorizes a merge, deploy or spend.
+
 ## Work log
 
 - Keep a running log in `.github/agent-worklog.md` at the project root when present, using a real timestamp from `date`.

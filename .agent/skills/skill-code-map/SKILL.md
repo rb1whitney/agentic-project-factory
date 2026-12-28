@@ -54,7 +54,7 @@ Extract AST symbol map, call/import graph (`relationship_graph`), git forensics 
    - **Fork 2B (Kubernetes live API + manifests)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/k8s_graphify_extract.py --kubeconfig <kubeconfig> -n <ns> --manifests <dir> --merge-with graph.json --out unified-graph.json`.
    - **Fork 2C (GCP Cloud Asset Inventory + IAM)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/gcp_catalog.py --project <gcp_project_id> --include-iam --merge-with unified-graph.json --out gcp-unified-graph.json` (uses `--content-type=resource`; never requires SCC Premium).
    - **Fork 2D (AWS inventory + IAM roles)**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/aws_catalog.py --region <region> --profile <profile> --role-prefix <project> --merge-with k8s-graph.json --out aws-unified-graph.json` (read-only describe/list plus IAM policy document reads; `No dependents` means unknown; exit 1 means partial, see `graph.incomplete`; output holds account IDs, never commit).
-   - **Fork 2D (Structural rules / 6-Pillar audit)**: Run `well_architected_audit.py <target_dir> --pillar ALL` or `ast-grep run`.
+   - **Fork 2D (Structural rules / 6-Pillar audit)**: Run `well_architected_audit.py <target_dir>` or `ast-grep run`.
 3. **Query candidates**: Run `/usr/bin/python3 .agent/skills/skill-code-map/scripts/semantic_query.py --graph <graph.json> query|lineage|find-usages <symbol>`.
    - **Fork 3A (Footer states list is complete, e.g. Go package imports)**: Answer directly from the returned list without re-searching.
    - **Fork 3B (Generic syntactic footer)**: Read or grep ONLY inside the candidate files named by the graph before concluding.
@@ -85,7 +85,7 @@ SC=.agent/skills/skill-code-map/scripts
 ### Workflow B: 6-Pillar Audit & Multi-Domain Structural Extraction (`ast-grep`)
 ```bash
 SC=.agent/skills/skill-code-map/scripts
-/usr/bin/python3 $SC/well_architected_audit.py <target_dir> --pillar ALL | bin/rtk
+/usr/bin/python3 $SC/well_architected_audit.py <target_dir> | bin/rtk
 /usr/bin/python3 $SC/local_extract.py <target_dir> | bin/rtk
 ast-grep run -l yaml -p 'kind: CompositeResourceDefinition' <target_dir> | bin/rtk
 ast-grep run -l hcl --kind block <target_dir> | bin/rtk
