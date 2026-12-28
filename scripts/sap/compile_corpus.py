@@ -648,6 +648,80 @@ CONTRACTS_CATALOG = [
             "python3 -B -m unittest discover -s .agent/skills/skill-agent-comm/tests -p 'test_*.py' | bin/rtk",
         ],
     },
+    {
+        "id": "temporal-fleet-lifecycle",
+        "trigger": (
+            "Operate ephemeral Temporal fleet on GKE Autopilot via temporal_fleet.py "
+            "status metrics smoke workflow list describe query update cancel history ui up down"
+        ),
+        "input_schema": {
+            "required": {"namespace": "string", "workflow_id": "string"},
+            "optional": {
+                "kubeconfig": "path",
+                "context": "string",
+                "address": "string",
+                "mode": "string",
+                "task_queue": "string",
+                "repo_dir": "path",
+            },
+        },
+        "output_schema": {
+            "cluster_health": "string",
+            "metrics_status": "string",
+            "workflow_status": "string",
+        },
+        "preconditions": [
+            "kubectl context verified for target namespace",
+            (
+                "confirm precondition: explicit USER approval required before running "
+                "printed down or destroy teardown commands"
+            ),
+        ],
+        "postconditions": [
+            "smoke workflow terminated cleanly after verification",
+            "up and down print commands only with no silent apply or destroy",
+        ],
+        "resources": [
+            ".agent/skills/skill-temporal/scripts/temporal_fleet.py",
+            ".agent/skills/skill-temporal/references/fleet-commands.md",
+        ],
+        "side_effects": {
+            "filesystem": "none (up/down print commands only)",
+            "network": (
+                "read-only K8s API/port-forward and Temporal CLI queries; smoke starts and terminates "
+                "synthetic workflow; destructive down/destroy requires confirm precondition"
+            ),
+        },
+        "source_parents": ["skill-temporal"],
+        "action_templates": [
+            "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} status | bin/rtk",
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} inventory | bin/rtk"
+            ),
+            "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} metrics | bin/rtk",
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} smoke --workflow-id {workflow_id} | bin/rtk"
+            ),
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} workflow list --limit 20 | bin/rtk"
+            ),
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} workflow describe -w {workflow_id} | bin/rtk"
+            ),
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} up --repo-dir {repo_dir} | bin/rtk"
+            ),
+            (
+                "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py "
+                "--namespace {namespace} down --repo-dir {repo_dir} --include-infra | bin/rtk"
+            ),
+        ],
+    },
 ]
 
 # Clean 15 Canonical Agents -> Bound exclusively to the 13 Core Parent Skills (0 orphan skills!)
@@ -729,7 +803,13 @@ AGENT_CONTRACTS = {
     },
     "specialist-k8s": {
         "contract_id": "k8s-workload-triage",
-        "skills": ["skill-kubernetes", "skill-graphify", "skill-sre-investigation", "skill-conductor"],
+        "skills": [
+            "skill-kubernetes",
+            "skill-graphify",
+            "skill-sre-investigation",
+            "skill-conductor",
+            "skill-temporal",
+        ],
         "trigger": (
             "Kubernetes cluster orchestration, Helm/Kustomize, ArgoCD, Crossplane, "
             "Istio, local k3s, and pod troubleshooting"
@@ -829,7 +909,7 @@ AGENT_CONTRACTS = {
     },
     "swarm-engineer": {
         "contract_id": "ast-blast-radius-gate",
-        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor", "skill-claude-workspace-sync"],  # noqa: E501
+        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor", "skill-claude-workspace-sync", "skill-temporal"],  # noqa: E501
         "trigger": "Phase 4 TDD-first implementation, surgical strict-patch edits, and unit test verification",
         "required": {"target_dir": "path", "task_query": "string"},
         "output": {"ranked_context": "string", "evidence_boundary": "string"},

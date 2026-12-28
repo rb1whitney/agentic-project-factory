@@ -1,0 +1,58 @@
+id: temporal-fleet-lifecycle
+trigger: Operate ephemeral Temporal fleet on GKE Autopilot via temporal_fleet.py status metrics smoke
+  workflow list describe query update cancel history ui up down
+input_schema:
+  required:
+    namespace: string
+    workflow_id: string
+  optional:
+    kubeconfig: path
+    context: string
+    address: string
+    mode: string
+    task_queue: string
+    repo_dir: path
+output_schema:
+  cluster_health: string
+  metrics_status: string
+  workflow_status: string
+preconditions:
+- kubectl context verified for target namespace
+- 'confirm precondition: explicit USER approval required before running printed down or destroy teardown
+  commands'
+postconditions:
+- smoke workflow terminated cleanly after verification
+- up and down print commands only with no silent apply or destroy
+resources:
+- .agent/skills/skill-temporal/scripts/temporal_fleet.py
+- .agent/skills/skill-temporal/references/fleet-commands.md
+side_effects:
+  filesystem: none (up/down print commands only)
+  network: read-only K8s API/port-forward and Temporal CLI queries; smoke starts and terminates synthetic
+    workflow; destructive down/destroy requires confirm precondition
+source_parents:
+- skill-temporal
+action_templates:
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} status | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} inventory | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} metrics | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} smoke --workflow-id
+  {workflow_id} | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} workflow list
+  --limit 20 | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} workflow describe
+  -w {workflow_id} | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} up --repo-dir
+  {repo_dir} | bin/rtk
+- python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py --namespace {namespace} down --repo-dir
+  {repo_dir} --include-infra | bin/rtk
+bindings:
+  skill-temporal:
+    skill_dir: .agent/skills/skill-temporal
+verifier_stats:
+  coverage: 0.8529
+  binding: 1.0
+  replacement: 1.0
+  risk: 0.0
+  promotion_score: 0.9559
+  tier: auto_promote
