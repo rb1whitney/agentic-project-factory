@@ -10,7 +10,7 @@ description: Governance lead for enforcing AI engineering standards and least-pr
 ## 1. Action Templates (Concrete How — Read First)
 ```bash
 # [κ: ast-policy-compliance-audit] parent=skill-compliance-auditor required_inputs=['target_dir', 'pillar_scope']
-/usr/bin/python3 .agent/skills/skill-code-map/scripts/well_architected_audit.py {target_dir} --pillar {pillar_scope} | bin/rtk
+/usr/bin/python3 .agent/skills/skill-code-map/scripts/well_architected_audit.py {target_dir} | bin/rtk
 /usr/bin/python3 .agent/skills/skill-code-map/scripts/local_extract.py {target_dir} | bin/rtk
 ```
 

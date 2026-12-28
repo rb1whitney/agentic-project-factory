@@ -45,7 +45,7 @@ prompt: |
   ## 1. Action Templates (Concrete How — Read First)
   ```bash
   # [κ: ast-policy-compliance-audit] agent=swarm-auditor required_inputs=['target_dir', 'pillar_scope']
-  /usr/bin/python3 .agent/skills/skill-code-map/scripts/well_architected_audit.py {target_dir} --pillar {pillar_scope} | bin/rtk
+  /usr/bin/python3 .agent/skills/skill-code-map/scripts/well_architected_audit.py {target_dir} | bin/rtk
   python3 bin/verify_runtime_discovery.py | bin/rtk
   ```
 
