@@ -80,6 +80,7 @@ CONSOLIDATION_MAP = {
     "skill-factory-creator": [],
     "skill-agent-comm": [],
     "skill-global-swarm": [],
+    "skill-temporal": [],
 }
 
 

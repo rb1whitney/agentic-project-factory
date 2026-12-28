@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-12-18T22:40:15.636246+00:00",
+  "compiled_at": "2026-12-28T01:11:28.308639+00:00",
   "standard_locations": {
     "agents": ".agent/agents",
     "skills": ".agent/skills",
@@ -249,12 +249,28 @@
       ]
     },
     {
+      "name": "skill-proof-ledger",
+      "description": "Maintain and verify an in-flight, hash-chained proof ledger (<topic>.proof.jsonl) for swarm and solo PRs. Unsigned by default; supports opt-in HMAC signing via --sign-proof when board.key is configured. Use when verifying claims as work progresses, checking red-to-green receipts, or generating a PR proof table with a ledger root hash.",
+      "path": ".agent/skills/skill-proof-ledger",
+      "references_count": 0,
+      "invoked_contracts": []
+    },
+    {
       "name": "skill-sre-investigation",
       "description": "Incident response entrypoint for Cloud Logging analysis and Cloud Monitoring metric deep-dives.",
       "path": ".agent/skills/skill-sre-investigation",
       "references_count": 17,
       "invoked_contracts": [
         "sre-telemetry-incident-response"
+      ]
+    },
+    {
+      "name": "skill-temporal",
+      "description": "Operate the ephemeral Temporal fleet on GKE Autopilot via temporal_fleet.py. Use when checking Temporal cluster health, pods, PodMonitoring, :9090/:9091 Prometheus metrics, port-forwarding the Web UI (:8233), running smoke workflows, wrapping workflow list/describe/query/update/cancel/history commands, or printing up/down managed-cloud-infra Terraform and Helm toggle commands.",
+      "path": ".agent/skills/skill-temporal",
+      "references_count": 1,
+      "invoked_contracts": [
+        "temporal-fleet-lifecycle"
       ]
     },
     {
@@ -437,6 +453,16 @@
       "tier": "auto_promote",
       "promotion_score": 1.0,
       "path": ".agent/contracts/sre-telemetry-incident-response.yaml"
+    },
+    {
+      "id": "temporal-fleet-lifecycle",
+      "trigger": "Operate ephemeral Temporal fleet on GKE Autopilot via temporal_fleet.py status metrics smoke workflow list describe query update cancel history ui up down",
+      "source_parents": [
+        "skill-temporal"
+      ],
+      "tier": "auto_promote",
+      "promotion_score": 0.9559,
+      "path": ".agent/contracts/temporal-fleet-lifecycle.yaml"
     },
     {
       "id": "workspace-artifact-sync-gate",

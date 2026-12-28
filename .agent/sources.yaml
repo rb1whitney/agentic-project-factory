@@ -25,3 +25,6 @@ skills:
     - cloud.google.com/architecture
     - cloud.google.com/iam
     - cloud.google.com/resource-manager
+  skill-temporal:
+    - docs.temporal.io
+    - cloud.google.com/kubernetes-engine
