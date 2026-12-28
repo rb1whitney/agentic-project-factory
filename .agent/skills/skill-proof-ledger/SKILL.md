@@ -34,9 +34,12 @@ In-flight, append-only hash-chained proof ledger (`<topic>.proof.jsonl`, mode `0
    - Log `phase="done"` (per-repo `base` + `diff_sha256`) and `phase="apply"` (incl. `anyway`).
 
 4. VERIFY_AND_EXPLAIN (single-read, read-only)
-   - Swarm: `python3 -B <swarm-bridge>/core/swarm.py proof <topic>`
-   - Strict flags: `--require-sig`, `--expect-root <64-hex-sha256>`
-   - Machine output: `--json` or `--verify-only`
+   - Swarm: `python3 -B <swarm-bridge>/core/swarm.py proof <topic> [--require-sig] [--expect-root <sha256>] [--json] [--verify-only]`
+   - Solo CLI:
+     - `python3 -B <swarm-bridge>/core/proof.py append <ledger.proof.jsonl> --phase check --actor solo --repo <name> --cmd "<cmd>" --exit <code> [--log <path>] [--diff-sha256 <hex>] [--topic <topic>] [--sign-root <board_root>]`
+     - `python3 -B <swarm-bridge>/core/proof.py verify <ledger.proof.jsonl> [--topic <topic>] [--sign-root <board_root>] [--require-sig] [--expect-root <sha256>]`
+     - `python3 -B <swarm-bridge>/core/proof.py explain <ledger.proof.jsonl> [--topic <topic>] [--sign-root <board_root>] [--require-sig] [--expect-root <sha256>] [--json]`
+     - A signed ledger needs the same `--sign-root` and `--topic` to verify as it had when it was written.
    - Verifies seq (strict int), ts/phase/actor, topic, prev_hash, hash, optional HMAC sig,
      and non-empty ledger. Returns non-zero and `Root: none` on any error.
    - Output sanitizes all cells, root, and errors against ANSI/OSC/bidi/Markdown injection.
