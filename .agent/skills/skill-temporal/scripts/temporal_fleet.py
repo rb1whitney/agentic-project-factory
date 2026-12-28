@@ -285,64 +285,98 @@ def cmd_smoke(args: argparse.Namespace) -> int:
         print(f"[error] {exc}", file=sys.stderr)
         return 1
 
-    print(f"== smoke runner: {runner[0]}" + (f" ({runner[1]})" if runner[1] else "") + " ==")
-    steps: list[tuple[str, list[str]]] = [
-        ("cluster health", ["operator", "cluster", "health"]),
-        (
-            "workflow start",
-            [
-                "workflow",
-                "start",
-                "--workflow-id",
-                wf_id,
-                "--type",
-                args.type,
-                "--task-queue",
-                args.task_queue,
-                "--namespace",
-                args.namespace if args.workflow_namespace is None else args.workflow_namespace,
-                "--execution-timeout",
-                f"{args.timeout_sec}s",
-            ],
-        ),
-        (
-            "workflow describe",
-            [
-                "workflow",
-                "describe",
-                "--workflow-id",
-                wf_id,
-                "--namespace",
-                args.namespace if args.workflow_namespace is None else args.workflow_namespace,
-            ],
-        ),
-        (
-            "workflow list",
-            [
-                "workflow",
-                "list",
-                "--namespace",
-                args.namespace if args.workflow_namespace is None else args.workflow_namespace,
-                "--query",
-                f'WorkflowId="{wf_id}"',
-            ],
-        ),
-    ]
-    started = False
     wf_ns = args.namespace if args.workflow_namespace is None else args.workflow_namespace
+    require_completion = getattr(args, "require_completion", False)
+    print(f"== smoke runner: {runner[0]}" + (f" ({runner[1]})" if runner[1] else "") + " ==")
+
+    if require_completion:
+        steps: list[tuple[str, list[str]]] = [
+            ("cluster health", ["operator", "cluster", "health"]),
+            (
+                "workflow execute",
+                [
+                    "workflow",
+                    "execute",
+                    "--workflow-id",
+                    wf_id,
+                    "--type",
+                    args.type,
+                    "--task-queue",
+                    args.task_queue,
+                    "--namespace",
+                    wf_ns,
+                    "--execution-timeout",
+                    f"{args.timeout_sec}s",
+                ],
+            ),
+        ]
+    else:
+        steps = [
+            ("cluster health", ["operator", "cluster", "health"]),
+            (
+                "workflow start",
+                [
+                    "workflow",
+                    "start",
+                    "--workflow-id",
+                    wf_id,
+                    "--type",
+                    args.type,
+                    "--task-queue",
+                    args.task_queue,
+                    "--namespace",
+                    wf_ns,
+                    "--execution-timeout",
+                    f"{args.timeout_sec}s",
+                ],
+            ),
+            (
+                "workflow describe",
+                [
+                    "workflow",
+                    "describe",
+                    "--workflow-id",
+                    wf_id,
+                    "--namespace",
+                    wf_ns,
+                ],
+            ),
+            (
+                "workflow list",
+                [
+                    "workflow",
+                    "list",
+                    "--namespace",
+                    wf_ns,
+                    "--query",
+                    f'WorkflowId="{wf_id}"',
+                ],
+            ),
+        ]
+
+    started = False
     exit_code = 0
     try:
         for label, t_args in steps:
             print(f"\n== {label} ==")
-            res = _run(_build_temporal_cmd(args, runner, t_args), dry_run=args.dry_run)
+            capture = label == "workflow describe" and not args.dry_run
+            res = _run(_build_temporal_cmd(args, runner, t_args), dry_run=args.dry_run, capture=capture)
+            if capture and res.stdout:
+                print(res.stdout, end="")
+            if capture and res.stderr:
+                print(res.stderr, end="", file=sys.stderr)
             if res.returncode != 0:
                 print(f"[fail] {label} exited {res.returncode}", file=sys.stderr)
                 exit_code = res.returncode
                 break
+            if capture and wf_id not in (res.stdout or ""):
+                print(f"[fail] {label} output did not confirm workflow '{wf_id}'", file=sys.stderr)
+                exit_code = 1
+                break
             if label == "workflow start":
                 started = True
     finally:
-        if started or args.dry_run:
+        if not require_completion and (started or args.dry_run):
             print("\n== workflow terminate (cleanup) ==")
             term_cmd = _build_temporal_cmd(
                 args,
@@ -363,7 +397,13 @@ def cmd_smoke(args: argparse.Namespace) -> int:
                 exit_code = term_res.returncode
 
     if exit_code == 0:
-        print(f"\n[pass] smoke workflow '{wf_id}' completed and cleaned up.")
+        if require_completion:
+            print(f"\n[pass] smoke workflow '{wf_id}' executed and completed by worker.")
+        else:
+            print(
+                f"\n[pass] server accepted smoke workflow '{wf_id}' and cleaned up "
+                "(no worker checked; pass --require-completion to verify worker execution)."
+            )
     return exit_code
 
 
@@ -448,7 +488,9 @@ def cmd_workflow(args: argparse.Namespace) -> int:
 
     action = args.workflow_action
     wf_ns = args.workflow_namespace
-    t_args = ["workflow", action, "--namespace", wf_ns]
+    # Temporal CLI 1.x subcommand mapping: history -> `workflow show`, update -> `workflow update execute`
+    subcmd = {"history": ["show"], "update": ["update", "execute"]}.get(action, [action])
+    t_args = ["workflow", *subcmd, "--namespace", wf_ns]
 
     if action == "list":
         if args.query:
@@ -731,6 +773,7 @@ def cmd_up(args: argparse.Namespace) -> int:
     print()
     print("# 1. Terraform plan (ephemeral GCP Temporal workload toggles)")
     print("terraform -chdir=workspaces/gcp plan -input=false \\")
+    print("  -var-file=../../config/project.tfvars \\")
     print("  -var-file=envs/dev.tfvars \\")
     print('  -var="enable_gcp=true" \\')
     print('  -var="deletion_protection=false" \\')
@@ -742,10 +785,11 @@ def cmd_up(args: argparse.Namespace) -> int:
     print("# After explicit human approval of tfplan:")
     print("# terraform -chdir=workspaces/gcp apply tfplan")
     print()
-    print("# 2. Render & inspect GitOps / Helm toggles before applying")
+    print("# 2. Render platform Helm values (populates registry/image names from Terraform output)")
+    print("./bin/render_platform_values.sh gcp > /tmp/platform-values-gcp.yaml")
     print("helm template test-release gitops-platform/ \\")
     print("  -f gitops-platform/values.yaml \\")
-    print("  -f gitops-platform/values-gcp-staging.yaml \\")
+    print("  -f /tmp/platform-values-gcp.yaml \\")
     print("  --set apps.temporal.enabled=true \\")
     print("  --set apps.temporal-monitoring.enabled=true \\")
     print(f"  --set apps.temporal-fleet.enabled={fleet} >/dev/null")
@@ -753,30 +797,30 @@ def cmd_up(args: argparse.Namespace) -> int:
     print("# 3. Apply GMP PodMonitoring + optional worker fleet manifests")
     print("kubectl apply -k gitops-platform/fleet/apps/addons/temporal-monitoring/")
     if args.fleet == "on":
+        print("# Worker image comes from ArgoCD/rendered values; apply kustomization only after setting image")
         print("kubectl apply -k gitops-platform/fleet/apps/temporal-fleet/")
     print()
     print("# 4. Verify fleet health")
-    print(
-        "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py status"
-    )
-    print(
-        "python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py metrics"
-    )
+    print("python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py status")
+    print("python3 .agent/skills/skill-temporal/scripts/temporal_fleet.py metrics")
     return 0
 
 
 def cmd_down(args: argparse.Namespace) -> int:
     repo = args.repo_dir
+    ns = shlex.quote(args.namespace)
     print("# CONFIRM REQUIRED: destructive teardown commands printed ONLY (never auto-executed).")
     print("# Verify kubectl context and non-prod project before running any command below.")
     print(f"cd {shlex.quote(repo)}")
     print()
-    print("# 1. Remove ephemeral worker fleet and GMP PodMonitoring manifests")
-    print("kubectl delete -k gitops-platform/fleet/apps/temporal-fleet/ --ignore-not-found")
+    print("# 1. Remove ephemeral worker fleet and GMP PodMonitoring (preserves temporal namespace and server)")
+    print("kubectl delete -f gitops-platform/fleet/apps/temporal-fleet/worker-deployment.yaml --ignore-not-found")
+    print("kubectl delete -f gitops-platform/fleet/apps/temporal-fleet/omes-stress-job.yaml --ignore-not-found")
+    print("kubectl delete -f gitops-platform/fleet/apps/temporal-fleet/network-policy.yaml --ignore-not-found")
     print("kubectl delete -k gitops-platform/fleet/apps/addons/temporal-monitoring/ --ignore-not-found")
     print()
     print("# 2. Uninstall Temporal Helm release (if installed imperatively)")
-    print(f"helm uninstall temporal --namespace {shlex.quote(args.namespace)}")
+    print(f"helm uninstall temporal --namespace {ns}")
     if args.include_infra:
         print()
         print("# 3. Plan full GCP teardown (requires explicit USER confirmation)")
@@ -785,6 +829,7 @@ def cmd_down(args: argparse.Namespace) -> int:
             "(cloudsql/bucket/binauthz/observability)."
         )
         print("terraform -chdir=workspaces/gcp plan -destroy \\")
+        print("  -var-file=../../config/project.tfvars \\")
         print("  -var-file=envs/dev.tfvars \\")
         print('  -var="enable_gcp=true" \\')
         print('  -var="deletion_protection=false" \\')
@@ -861,6 +906,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_smoke.add_argument("--task-queue", default="smoke-tq", help="Task queue name (default: smoke-tq)")
     p_smoke.add_argument("--workflow-namespace", default="default", help="Temporal namespace (default: default)")
     p_smoke.add_argument("--timeout-sec", type=int, default=15, help="Execution timeout in seconds (default: 15)")
+    p_smoke.add_argument(
+        "--require-completion",
+        action="store_true",
+        help="Run `workflow execute` and fail unless a worker completes the workflow",
+    )
     p_smoke.set_defaults(func=cmd_smoke)
 
     p_metrics = sub.add_parser("metrics", help="Check :9090 server, :9091 worker metrics, and PodMonitoring")
