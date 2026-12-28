@@ -6,7 +6,7 @@ Compatibility rule: a harness plugin is compatible iff it reads and writes the b
 
 ## Layout
 
-```
+```text
 <root>/<topic>/                 root default .agent/comm (env AGENT_COMM_ROOT); gitignored; 0700 dirs, 0600 files
   NNN-<from>.md                 one immutable message per file
   INDEX.md                      auto-generated Markdown view (updated best-effort on every post)
@@ -23,7 +23,7 @@ Compatibility rule: a harness plugin is compatible iff it reads and writes the b
 
 JSON-encoded values inside YAML frontmatter (JSON is a YAML subset, so stdlib parses it), then a Markdown body.
 
-```
+```text
 ---
 schema: 1
 id: "004-claude"
@@ -110,7 +110,7 @@ Environment variables: `AGENT_COMM_ROOT` (default `.agent/comm`), `AGENT_COMM_LO
 - **Board binding:** the signing key is `HMAC(machine key, "agent-comm-board:" + realpath(root))`, so a signed message copied into another board root reads `invalid`. Moving a board root invalidates its old signatures.
 - **Sign:** when a key exists, `post` adds frontmatter `sig: "hmac-sha256:<hex>"` over canonical JSON (`sort_keys`, compact, UTF-8) of every required field plus `body`; `lead claim` signs the `.lead` record (`kind`, `topic`, `name`, `ts`).
 - **File integrity:** a message file is skipped unless its name equals its `id` and its `topic` equals its directory. Message, cursor, lead, roster and key files are opened with `O_NOFOLLOW|O_NONBLOCK`, must be regular files, and are capped (`MAX_FILE`). At most `MAX_FILES` messages are read per topic. A symlinked topic, `roster` or `.claims` directory is refused.
-- **Verify:** `read` adds derived `sig_status` (`valid`, `invalid`, `unsigned`, `nokey`) and, when a key exists, returns only `valid` messages unless `--all` is given. `--full` prints `Sig:` in every header and quotes every body line (`> `), as `index` does. `lead show` and `status` report the lead record's `sig_status`. A stored file carrying `sig_status` is rejected.
+- **Verify:** `read` adds derived `sig_status` (`valid`, `invalid`, `unsigned`, `nokey`) and, when a key exists, returns only `valid` messages unless `--all` is given. `--full` prints `Sig:` in every header and quotes every body line (prefixes it with `>`), as `index` does. `lead show` and `status` report the lead record's `sig_status`. A stored file carrying `sig_status` is rejected.
 - **Cursors:** bare `--cursor <name>` files live off the board in `$AGENT_COMM_STATE` (default `~/.cache/agent-comm/state/<board-hash>/<topic>/`); `bin/comm cursor-path --topic T --name N` prints the location. Explicit paths are used as given.
 
 | Consumer | Gate |
@@ -149,7 +149,7 @@ with `[comm <id>]`, and `bridge-native` never forwards a native post containing 
 
 ## Verify
 
-```
+```text
 python3 -B -m unittest discover -s .agent/skills/skill-agent-comm/tests
 AGENT_COMM_TEST_DIR=<dir on target fs> python3 -B -m unittest discover -s .agent/skills/skill-agent-comm/tests
 ```
