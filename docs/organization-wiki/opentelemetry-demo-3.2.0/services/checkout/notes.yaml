@@ -1,0 +1,11 @@
+# Kept by hand. The generator reads this file and never changes it.
+purpose:    # one sentence: why does the business need this?
+contact:    # who do you call?
+notes:
+  - text: >-
+      After Kafka stops, checkout keeps accepting orders and marking them as sent, but they never reach accounting,
+      even once Kafka is back. Restarting checkout fixed it. 129 were marked sent and Kafka held 25.
+    basis: outage-test
+    by: Claude
+    quiet: true
+    evidence: results.md

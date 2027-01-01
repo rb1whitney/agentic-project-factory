@@ -1,0 +1,4 @@
+# Kept by hand. The generator reads this file and never changes it.
+purpose:    # one sentence: why does the business need this?
+contact:    # who do you call?
+notes: []   # - {text: ..., basis: person | ai-suggestion | outage-test, evidence: "file:line"}

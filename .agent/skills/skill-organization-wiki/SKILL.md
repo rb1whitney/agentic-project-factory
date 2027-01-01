@@ -55,6 +55,8 @@ repositories, with the Python that has `requirements.txt` installed.
 
 ## First use
 
+To see a finished one first, open `docs/organization-wiki/opentelemetry-demo-3.2.0/start-here.md`.
+
 1. Copy `examples/wiki.yaml` to `docs/organization-wiki/wiki.yaml` and list the systems, each with the ref to read.
 2. Run `refresh.py`.
 3. Read every `CHECK BY HAND` line with the user, and correct `<app>/deployments.yaml`. It is never overwritten.
@@ -67,7 +69,8 @@ repositories, with the Python that has `requirements.txt` installed.
 3. **These pages show what a deployment would use, not what is running.** Only live data can show that.
 4. **Keep AI text apart.** Put it in `notes.yaml` with `basis: ai-suggestion`. Check a report written from `facts.jsonl`
    with `orgwiki.py check-report`; it rejects lines without a source.
-5. **Never commit generated pages to a public repository.** They list weaknesses. `refresh.py` makes git ignore them.
+5. **Never commit pages about your own systems to a public repository.** They list weaknesses. `refresh.py` makes git
+   ignore them. `docs/organization-wiki/.gitignore` lets through only the public OpenTelemetry demo.
 6. **Secret values are never read.** A setting that comes from a Secret is reported as that, and no more.
 
 ## Limits

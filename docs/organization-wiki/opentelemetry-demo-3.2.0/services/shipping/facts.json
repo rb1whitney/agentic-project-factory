@@ -1,0 +1,151 @@
+{
+ "schema": "service-facts/1",
+ "service": "shipping",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/shipping",
+ "label": "high",
+ "needs": [
+  {
+   "from": "shipping",
+   "to": "quote",
+   "setting": "QUOTE_ADDR",
+   "configured": "compose.yaml:678",
+   "used": "src/shipping/src/shipping_service/quote.rs:52"
+  }
+ ],
+ "run": {
+  "memory": {
+   "text": "20M",
+   "at": "compose.yaml:671"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:687"
+  }
+ },
+ "says": {
+  "text": "The Shipping service queries `quote` for price quote, provides tracking IDs, and the impression of order fulfillment & shipping processes.",
+  "at": "src/shipping/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "HTTP",
+   "name": "POST /get-quote",
+   "at": "src/shipping/src/shipping_service.rs:29"
+  },
+  {
+   "kind": "HTTP",
+   "name": "POST /ship-order",
+   "at": "src/shipping/src/shipping_service.rs:68"
+  }
+ ],
+ "stack": {
+  "built_from": {
+   "text": "Rust edition 2021",
+   "at": "src/shipping/Cargo.toml:6"
+  },
+  "runs_on": {
+   "image": "gcr.io/distroless/cc-debian13:nonroot",
+   "at": "src/shipping/Dockerfile:38"
+  },
+  "libraries": [
+   {
+    "name": "edition",
+    "version": "2021",
+    "at": "src/shipping/Cargo.toml:6"
+   },
+   {
+    "name": "actix-web",
+    "version": "4.22.0",
+    "at": "src/shipping/Cargo.toml:17"
+   },
+   {
+    "name": "anyhow",
+    "version": "1.0.104",
+    "at": "src/shipping/Cargo.toml:18"
+   },
+   {
+    "name": "awc",
+    "version": "3.11.0",
+    "at": "src/shipping/Cargo.toml:19"
+   },
+   {
+    "name": "open-feature",
+    "version": "0.3",
+    "at": "src/shipping/Cargo.toml:20"
+   },
+   {
+    "name": "open-feature-flagd",
+    "version": "0.3.0",
+    "at": "src/shipping/Cargo.toml:21"
+   },
+   {
+    "name": "serde",
+    "version": "1.0.229",
+    "at": "src/shipping/Cargo.toml:22"
+   },
+   {
+    "name": "tonic",
+    "version": "0.14.9",
+    "at": "src/shipping/Cargo.toml:23"
+   },
+   {
+    "name": "tracing",
+    "version": "0.1.44",
+    "at": "src/shipping/Cargo.toml:24"
+   },
+   {
+    "name": "tracing-subscriber",
+    "version": "0.3.23",
+    "at": "src/shipping/Cargo.toml:25"
+   },
+   {
+    "name": "opentelemetry",
+    "version": "0.33.1",
+    "at": "src/shipping/Cargo.toml:27"
+   },
+   {
+    "name": "opentelemetry_sdk",
+    "version": "0.33.1",
+    "at": "src/shipping/Cargo.toml:28"
+   },
+   {
+    "name": "opentelemetry-otlp",
+    "version": "0.33.1",
+    "at": "src/shipping/Cargo.toml:29"
+   },
+   {
+    "name": "opentelemetry-instrumentation-actix-web",
+    "version": "0.25.0",
+    "at": "src/shipping/Cargo.toml:30"
+   },
+   {
+    "name": "opentelemetry-appender-tracing",
+    "version": "0.33.1",
+    "at": "src/shipping/Cargo.toml:31"
+   },
+   {
+    "name": "opentelemetry-resource-detectors",
+    "version": "0.13.0",
+    "at": "src/shipping/Cargo.toml:32"
+   },
+   {
+    "name": "version",
+    "version": "1.29.2",
+    "at": "src/shipping/Cargo.toml:35"
+   }
+  ],
+  "manifest": "src/shipping/Cargo.toml"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/shipping/src/shipping_service.rs:134",
+  "src/shipping/src/shipping_service/quote.rs:105"
+ ]
+}
