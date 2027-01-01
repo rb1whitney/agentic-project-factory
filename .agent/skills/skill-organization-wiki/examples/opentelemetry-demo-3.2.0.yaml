@@ -1,0 +1,15 @@
+# Same questions as opentelemetry-demo.yaml, answered for the released 3.2.0 source that the images are built from.
+# Kafka is deliberately not listed as survivable: two readers share the producer's error channel
+# (src/checkout/kafka/producer.go and src/checkout/main.go:629), so a failed send can leave checkout waiting.
+survives_without:
+  - from: checkout
+    to: email
+    evidence: src/checkout/main.go:327
+    text: "failed to send order confirmation"
+    meaning: The order still completes. The customer gets no confirmation email.
+only_when:
+  - to: currency
+    through: src/frontend/services/ProductCatalog.service.ts
+    evidence: src/frontend/services/ProductCatalog.service.ts:12
+    text: "currencyCode !== defaultCurrencyCode"
+    meaning: Product prices need currency only when the shopper is not using US dollars.

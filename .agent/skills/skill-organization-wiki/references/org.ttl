@@ -1,0 +1,90 @@
+@prefix org:  <urn:orgwiki:1:> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<urn:orgwiki:1> a owl:Ontology ;
+    owl:versionInfo "orgwiki/1" ;
+    rdfs:label "OrgWiki Model Contract Ontology" .
+
+# --- Core Model Classes ---
+
+org:Model a owl:Class .
+org:Node a owl:Class .
+org:Edge a owl:Class .
+org:Risk a owl:Class .
+org:Metric a owl:Class .
+org:MoneyMetric a owl:Class ;
+    rdfs:subClassOf org:Metric .
+org:Evidence a owl:Class .
+
+# --- Node Kind Subclasses (orgwiki/1) ---
+
+org:Application a owl:Class ; rdfs:subClassOf org:Node .
+org:Capability a owl:Class ; rdfs:subClassOf org:Node .
+org:Component a owl:Class ; rdfs:subClassOf org:Node .
+org:Endpoint a owl:Class ; rdfs:subClassOf org:Node .
+org:DataEntity a owl:Class ; rdfs:subClassOf org:Node .
+org:DataStore a owl:Class ; rdfs:subClassOf org:Node .
+org:CloudResource a owl:Class ; rdfs:subClassOf org:Node .
+org:ContainerImage a owl:Class ; rdfs:subClassOf org:Node .
+org:Dependency a owl:Class ; rdfs:subClassOf org:Node .
+org:Pipeline a owl:Class ; rdfs:subClassOf org:Node .
+org:DeploymentPath a owl:Class ; rdfs:subClassOf org:Node .
+org:Document a owl:Class ; rdfs:subClassOf org:Node .
+
+# --- Model Container Properties ---
+
+org:schema a owl:DatatypeProperty ; rdfs:domain org:Model ; rdfs:range xsd:string .
+org:app a owl:DatatypeProperty ; rdfs:domain org:Model ; rdfs:range xsd:string .
+org:commit a owl:DatatypeProperty ; rdfs:domain org:Model ; rdfs:range xsd:string .
+org:hasNode a owl:ObjectProperty ; rdfs:domain org:Model ; rdfs:range org:Node .
+org:hasEdge a owl:ObjectProperty ; rdfs:domain org:Model ; rdfs:range org:Edge .
+org:hasRisk a owl:ObjectProperty ; rdfs:domain org:Model ; rdfs:range org:Risk .
+org:hasMetric a owl:ObjectProperty ; rdfs:domain org:Model ; rdfs:range org:Metric .
+
+# --- Shared Provenance Properties ---
+
+org:basis a owl:DatatypeProperty ; rdfs:range xsd:string .
+org:evidence a owl:ObjectProperty ; rdfs:range org:Evidence .
+org:path a owl:DatatypeProperty ; rdfs:domain org:Evidence ; rdfs:range xsd:string .
+org:line a owl:DatatypeProperty ; rdfs:domain org:Evidence ; rdfs:range xsd:integer .
+
+# --- Node Properties ---
+
+org:id a owl:DatatypeProperty ; rdfs:range xsd:string .
+org:kind a owl:DatatypeProperty ; rdfs:domain org:Node ; rdfs:range xsd:string .
+org:name a owl:DatatypeProperty ; rdfs:domain org:Node ; rdfs:range xsd:string .
+org:attrs a owl:DatatypeProperty ; rdfs:domain org:Node ; rdfs:range xsd:string .
+
+# --- Edge & Relation Properties ---
+
+org:src a owl:ObjectProperty ; rdfs:domain org:Edge ; rdfs:range org:Node .
+org:dst a owl:ObjectProperty ; rdfs:domain org:Edge ; rdfs:range org:Node .
+org:rel a owl:DatatypeProperty ; rdfs:domain org:Edge ; rdfs:range xsd:string .
+
+org:relatesTo a owl:ObjectProperty ; rdfs:domain org:Node ; rdfs:range org:Node .
+org:contains a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:exposes a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:reads_writes a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:stores_in a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:depends_on a owl:ObjectProperty, owl:TransitiveProperty ; rdfs:subPropertyOf org:relatesTo .
+org:deploys a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:provisions a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+org:documents a owl:ObjectProperty ; rdfs:subPropertyOf org:relatesTo .
+
+# --- Risk Properties ---
+
+org:title a owl:DatatypeProperty ; rdfs:domain org:Risk ; rdfs:range xsd:string .
+org:category a owl:DatatypeProperty ; rdfs:domain org:Risk ; rdfs:range xsd:string .
+org:severity a owl:DatatypeProperty ; rdfs:domain org:Risk ; rdfs:range xsd:string .
+org:why a owl:DatatypeProperty ; rdfs:domain org:Risk ; rdfs:range xsd:string .
+org:action a owl:DatatypeProperty ; rdfs:domain org:Risk ; rdfs:range xsd:string .
+
+# --- Metric Properties ---
+
+org:value a owl:DatatypeProperty ; rdfs:domain org:Metric .
+org:unit a owl:DatatypeProperty ; rdfs:domain org:Metric ; rdfs:range xsd:string .
+org:currency a owl:DatatypeProperty ; rdfs:domain org:Metric ; rdfs:range xsd:string .
+org:method a owl:DatatypeProperty ; rdfs:domain org:Metric ; rdfs:range xsd:string .

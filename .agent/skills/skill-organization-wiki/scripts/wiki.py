@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Write drill-down wiki pages: start here -> journey -> service -> connection -> source line. No AI runs in here.
+
+  wiki.py REPO WIKI_DIR --journeys journeys.yaml [--only quote --only shipping]
+
+WIKI_DIR must already hold service-map.json (from svcmap.py); outages.json and observed.json (from the lab) are used
+when present. Stage one collects facts for each service from its own folder. Stage two joins them and writes the pages.
+services/<name>/notes.yaml belongs to people: it is created blank once and never written again.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import svcmap
+import yaml
+
+ROUTES = [  # how each web framework in use declares an endpoint
+    (".rs", re.compile(r'^\s*#\[(get|post|put|delete)\("(/[^"]*)"', re.M)),
+    (".php", re.compile(r"\$app->(get|post|put|delete)\('(/[^']*)'")),
+    (".rb", re.compile(r"""^\s*(get|post|put|delete) ["'](/[^"']*)["'] do""", re.M)),
+]
+GENERATED = re.compile(r"(^|/)(generated|genproto)/|\.pb\.|_pb2|_gen\.")
+NOTE_BASIS = {
+    "person": "told by a person",
+    "ai-suggestion": "AI suggestion, unconfirmed",
+    "outage-test": "seen in a test",
+}
+BLANK = """# Kept by hand. The generator reads this file and never changes it.
+purpose:    # one sentence: why does the business need this?
+contact:    # who do you call?
+notes: []   # - {text: ..., basis: person | ai-suggestion | outage-test, by: who, evidence: "file:line"}
+"""
+
+
+class Repo:
+    def __init__(self, root):
+        self.root = root
+        self.src = {f: t for f, t in svcmap.sources(root).items() if not GENERATED.search(f)}
+        git = ["git", "-C", root]
+        self.commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+        self.files = subprocess.check_output([*git, "ls-files"], text=True).splitlines()
+        url = subprocess.check_output([*git, "remote", "get-url", "origin"], text=True).strip()
+        url = re.sub(r"^git@([^:]+):", r"https://\1/", re.sub(r"\.git$", "", url))
+        self.url = re.sub(r"//[^/@]*@", "//", url)  # a token in the address must never reach a page
+
+    def text(self, f):
+        return (self.root / f).read_text() if f in self.files else ""
+
+    def at(self, f, pos):
+        return f"{f}:{self.text(f)[:pos].count(chr(10)) + 1}"
+
+    def first(self, f, pattern):
+        m = re.search(pattern, self.text(f), re.M)
+        return (m, self.at(f, m.start())) if m else (None, None)
+
+    def link(self, where):
+        f, _, line = where.partition(":")
+        return f"[{where}]({self.url}/blob/{self.commit}/{f}{'#L' + line if line else ''})"
+
+
+# ---- stage one: one service, read from its own folder and its own deployment entry ----
+
+
+def contracts(repo):
+    """{proto service: [(rpc, where)]}"""
+    out = {}
+    for f in (f for f in repo.files if f.startswith("pb/") and f.endswith(".proto")):
+        name = None
+        for i, row in enumerate(repo.text(f).splitlines(), 1):
+            if m := re.match(r"service (\w+)", row):
+                name = m.group(1)
+                out[name] = [("", f"{f}:{i}")]
+            elif name and (m := re.match(r"\s+rpc (\w+)", row)):
+                out[name].append((m.group(1), f"{f}:{i}"))
+    return out
+
+
+def offers(repo, folder, protos):
+    found = []
+    for f, t in repo.src.items():
+        if not f.startswith(f"{folder}/"):
+            continue
+        for m in (m for ext, pattern in ROUTES if f.endswith(ext) for m in pattern.finditer(t)):
+            found.append({"kind": "HTTP", "name": f"{m[1].upper()} {m[2]}", "at": repo.at(f, m.start(2))})
+        for s, rpcs in protos.items():
+            serves = rf"Register{s}Server\(|\b{s}ImplBase\b|\b{s}\.{s}Base\b|\b{s}::Service\b|\b{s}\.service\b"
+            m = re.search(serves, t)
+            if m:
+                found += [{"kind": "gRPC", "name": f"{s}.{r}", "at": repo.at(f, m.start())} for r, _ in rpcs if r]
+    return sorted({x["name"]: x for x in found}.values(), key=lambda x: x["name"])
+
+
+def stack(repo, folder, dockerfile):
+    out = {"built_from": None, "runs_on": None, "libraries": [], "manifest": None}
+    bases = re.finditer(r"^FROM (?:--\S+ )?(\S+)", repo.text(dockerfile), re.M)
+    rows = [(m[1], repo.at(dockerfile, m.start())) for m in bases]
+    if rows:
+        out["runs_on"] = {"image": rows[-1][0].split("@")[0], "at": rows[-1][1]}
+    for base, pattern in (
+        ("composer.json", r'^\s*"([\w.-]+/[\w.-]+)": "v?([\d.]+)"'),
+        ("Cargo.toml", r'^([\w-]+) = (?:"|\{ version = ")([\d.]+)"'),
+        ("go.mod", r"^\s+(\S+\.\S+/\S+) v([\d.]+)\S*$"),
+    ):
+        f = f"{folder}/{base}"
+        if f in repo.files:
+            out["manifest"] = f
+            hits = re.finditer(pattern, repo.text(f), re.M)
+            out["libraries"] = [{"name": m[1], "version": m[2], "at": repo.at(f, m.start(1))} for m in hits]
+    for base, pattern, label in (
+        ("composer.json", r'"php": "([^"]+)"', "PHP"),
+        ("Cargo.toml", r'^edition = "(\d+)"', "Rust edition"),
+        ("go.mod", r"^go (\S+)", "Go"),
+    ):
+        m, where = repo.first(f"{folder}/{base}", pattern)
+        if m:
+            out["built_from"] = {"text": f"{label} {m[1]}", "at": where}
+    return out
+
+
+def owner(repo, folder):
+    f = ".github/component_owners.yml"
+    who = (yaml.safe_load(repo.text(f) or "{}").get("components") or {}).get(folder)
+    if who:
+        return {"who": who, "specific": True, "at": repo.first(f, rf"^[ \t]+{re.escape(folder)}:")[1]}
+    m, where = repo.first(".github/CODEOWNERS", r"^\*\s+(.+)$")
+    return {"who": m[1].split(), "specific": False, "at": where} if m else None
+
+
+def tests(repo, folder):
+    named, mark = re.compile(r"(^|[/_.])tests?([/_.]|$)", re.I), "#[cfg(test)]"  # Rust keeps tests beside the code
+    mine = [f for f in repo.files if f.startswith(f"{folder}/")]
+    files = [f for f in mine if named.search(f[len(folder) :])]
+    inline = [repo.at(f, repo.src[f].index(mark)) for f in mine if mark in repo.src.get(f, "")]
+    return sorted(files) + sorted(inline)
+
+
+def readme(repo, folder):
+    f = f"{folder}/README.md"
+    for i, row in enumerate(repo.text(f).splitlines(), 1):
+        if re.match(r"[A-Z]", row):
+            rest = re.split(r"\n\s*\n", "\n".join(repo.text(f).splitlines()[i - 1 :]))[0]
+            return {"text": " ".join(rest.split()), "at": f"{f}:{i}"}
+    return None
+
+
+def runtime(repo, name, files):
+    """Limits and health checks, with the later file winning, as Compose merges them."""
+    out = {"memory": None, "health_check": None}
+    for f in files:
+        rows = repo.text(f).splitlines()
+        start = next((i for i, r in enumerate(rows) if r == f"  {name}:"), None)
+        if start is None:
+            continue
+        for i in range(start + 1, len(rows)):
+            if re.match(r" {0,2}\S", rows[i]) and not rows[i].lstrip().startswith("#"):
+                break
+            if m := re.match(r"\s+memory: (\S+)", rows[i]):
+                out["memory"] = {"text": m[1], "at": f"{f}:{i + 1}"}
+            if rows[i].strip() == "healthcheck:":
+                out["health_check"] = {"text": "yes", "at": f"{f}:{i + 1}"}
+    return out
+
+
+def collect(repo, name, entry, m, protos):
+    folder = entry["src"]
+    mine = [c for c in m["connections"] if c["from"] == name]
+    base = {"schema": "service-facts/1", "service": name, "commit": repo.commit, "folder": folder}
+    base |= {"label": entry["importance"], "needs": mine}
+    base["run"] = runtime(repo, name, m["files"])
+    if folder:
+        dockers = [f for f in repo.files if f.startswith(f"{folder}/") and f.endswith("Dockerfile")]
+        docker = next((f for f in dockers if not GENERATED.search(f)), "")
+        base |= {"says": readme(repo, folder), "offers": offers(repo, folder, protos)}
+        base |= {"stack": stack(repo, folder, docker), "owner": owner(repo, folder), "tests": tests(repo, folder)}
+    return base
+
+
+# ---- stage two: join the services, then write pages ----
+
+
+def uses(repo, caller, callee):
+    """Where the caller's source names something the callee offers, so both ends agree."""
+    out = []
+    for o in callee.get("offers", []):
+        word = o["name"].split(" ")[-1] if o["kind"] == "HTTP" else o["name"].split(".")[-1]
+        # a path may follow a quote or a ${BASE} in a template; rpc names start lower-case in JavaScript and Java
+        rpc = rf"\.[{word[0].upper()}{word[0].lower()}]{word[1:]}\("
+        want = rf"[\"'}}]{re.escape(word)}[\"'`]" if o["kind"] == "HTTP" else rpc
+        for f, t in repo.src.items():
+            if re.search(r"test", f, re.I) or not f.startswith(f"{caller['folder']}/"):
+                continue
+            if m := re.search(want, t):
+                out.append({"offer": o["name"], "at": repo.at(f, m.start())})
+                break
+    return out
+
+
+class Wiki:
+    def __init__(self, repo, out, journeys):
+        self.repo, self.out, self.journeys = repo, out, journeys
+        self.map = json.loads((out / "service-map.json").read_text())
+        if self.map["commit"] != repo.commit:
+            sys.exit(f"The map is for {self.map['commit'][:10]} but the source is {repo.commit[:10]}")
+        self.outages = self.load("outages.json")
+        self.seen = {(a, b) for a, b, _ in self.load("observed.json") or []}
+        self.protos = contracts(repo)
+        self.facts = {n: collect(repo, n, e, self.map, self.protos) for n, e in self.map["services"].items()}
+        self.soft = {(n["from"], n["to"]): n for n in self.map["soft"]}
+        self.pred = {p["down"]: p for p in self.map["predictions"]}
+
+    def load(self, name):
+        p = self.out / name
+        return json.loads(p.read_text()) if p.exists() else None
+
+    def tested(self, name):
+        """What the outage test saw, or None if this service was never stopped."""
+        if not self.outages or name not in self.outages:
+            return None
+        known = {a["name"] for a in self.map["actions"]}
+        return [a for a, runs in self.outages[name].items() if a in known and not all(r[0] for r in runs)]
+
+    def callers(self, name):
+        return [c for c in self.map["connections"] if c["to"] == name and c["used"]]
+
+    def paths(self, name):
+        """Every route from a journey's entry service down to this one, with whether each step is survivable."""
+        found = []
+
+        def walk(x, trail):
+            if x == name:
+                found.append(trail)
+                return
+            for c in self.facts[x]["needs"]:
+                if c["used"] and c["to"] not in trail:
+                    walk(c["to"], [*trail, c["to"]])
+
+        for j in self.journeys:
+            walk(j["entry"], [j["entry"]])
+        return found
+
+    def notes(self, name):
+        p = self.out / "services" / name / "notes.yaml"
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(BLANK)
+        d = yaml.safe_load(p.read_text()) or {}
+        for n in d.get("notes") or []:
+            if n["basis"] not in NOTE_BASIS:
+                sys.exit(f"{p}: unknown basis {n['basis']!r}")
+            if n.get("text_at_line"):
+                svcmap.quoted(self.repo.root, {"evidence": n["evidence"], "text": n["text_at_line"]})
+        return d
+
+    def name(self, x, here):
+        """Link to a service page when there is one."""
+        return f"[{x}]({here}{x}/page.md)" if x in self.pages and x != self.here else x
+
+    def gaps(self, x):
+        f, out = self.facts[x], []
+        hit = self.tested(x)
+        broken = self.pred.get(x, {}).get("shopper_actions_broken", [])
+        if not f["folder"]:
+            return out
+        if not (f["owner"] or {}).get("specific"):
+            who = ", ".join(f["owner"]["who"]) if f["owner"] else None
+            out.append(f"No specific owner. {'Everything unclaimed falls to ' + who + '.' if who else ''}".strip())
+        if not f["tests"]:
+            out.append("No tests found in its folder.")
+        if not f["run"]["health_check"]:
+            out.append("No health check in its deployment settings.")
+        if f["label"] == "low" and broken:
+            out.append(f"Labelled low importance, but losing it breaks {', '.join(f'`{b}`' for b in broken)}.")
+        if hit is None and broken:
+            out.append("The predicted impact has never been tested.")
+        if hit is not None and set(hit) != set(broken):
+            out.append("The outage test disagreed with the prediction. Trust the test.")
+        only_http = f["offers"] and all(o["kind"] == "HTTP" for o in f["offers"])
+        for s, rpcs in self.protos.items():
+            if only_http and s.removesuffix("Service").lower() == x.replace("-", ""):
+                where = self.repo.link(rpcs[0][1])
+                out.append(f"The shared API file describes it as gRPC `{s}` ({where}), but it serves HTTP.")
+        if f["offers"]:
+            for c in self.callers(x):
+                if self.facts[c["from"]]["folder"] and not uses(self.repo, self.facts[c["from"]], f):
+                    out.append(f"{c['from']} is connected to it, but no call to anything it offers was found.")
+        return out
+
+    def impact(self, x):
+        hit = self.tested(x)
+        said = self.pred.get(x, {}).get("shopper_actions_broken", [])
+        say = ", ".join(f"`{a}`" for a in (said if hit is None else hit)) or "no shopper action"
+        return f"Breaks {say} ({'predicted from code' if hit is None else 'seen in an outage test'})"
+
+    def service(self, x):
+        f, link, notes = self.facts[x], self.repo.link, self.notes(x)
+        self.here = x
+        L = [f"# {x}", "", "[Start here](../../start-here.md)", ""]
+        if notes.get("purpose"):
+            L += [f"**{notes['purpose']}**", ""]
+        if f["says"]:
+            L += [f"> {f['says']['text']}", "", f"From its own README, {link(f['says']['at'])}.", ""]
+        who = f["owner"]
+        L += ["## At a glance", "", "| | |", "| --- | --- |", f"| If it stops | {self.impact(x)} |"]
+        L += [f"| Importance label | {f['label'] or 'none'} |"]
+        L += [f"| Called by | {', '.join(self.name(c['from'], '../') for c in self.callers(x)) or 'nothing'} |"]
+        L += [f"| Needs | {', '.join(self.name(c['to'], '../') for c in f['needs'] if c['used']) or 'nothing'} |"]
+        kind = "" if who and who["specific"] else " (shared default, nobody specific)"
+        L += [f"| Owner | {', '.join(who['who']) + kind + ', ' + link(who['at']) if who else 'none found'} |"]
+        L += [f"| Who to call | {notes.get('contact') or 'not filled in'} |", ""]
+
+        L += ["## How a journey reaches it", ""]
+        trails = self.paths(x)
+        for t in trails:
+            steps = [self.name(t[0], "../")]
+            for a, b in zip(t, t[1:]):
+                steps.append(("carries on without " if (a, b) in self.soft else "needs ") + self.name(b, "../"))
+            L.append(f"- {', '.join(steps)}")
+        L += [] if trails else ["No named journey reaches it."]
+
+        L += ["", "## What it offers", ""]
+        froms = [self.facts[c["from"]] for c in self.callers(x)]
+        callers = [(c["service"], u) for c in froms if c["folder"] for u in uses(self.repo, c, f)]
+        if f["offers"]:
+            L += ["| Endpoint | Type | Declared | Called from |", "| --- | --- | --- | --- |"]
+            for o in f["offers"]:
+                by = [f"{self.name(n, '../')} {link(u['at'])}" for n, u in callers if u["offer"] == o["name"]]
+                L.append(f"| `{o['name']}` | {o['kind']} | {link(o['at'])} | {', '.join(by) or 'no caller found'} |")
+        else:
+            L += ["No endpoint found by the scanner."]
+
+        L += ["", "## What it needs", ""]
+        if f["needs"]:
+            L += ["| Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |"]
+            L += ["| --- | --- | --- | --- | --- | --- |"]
+            for c in f["needs"]:
+                s = self.soft.get((x, c["to"]))
+                hit = self.tested(c["to"])
+                fate = "breaks, seen in a test" if hit else "assumed to break"
+                if s or hit == []:
+                    fate = "shopper sees no error" + (", seen in a test" if hit == [] else "")
+                    fate += f", handled at {link(s['evidence'])}" if s else ""
+                calls = [f"`{u['offer']}` {link(u['at'])}" for u in uses(self.repo, f, self.facts[c["to"]])]
+                seen = "yes" if (x, c["to"]) in self.seen else "no"
+                used = link(c["used"]) if c["used"] else "not found"
+                cells = [self.name(c["to"], "../"), fate, link(c["configured"]), used, ", ".join(calls) or "-", seen]
+                L.append(f"| {' | '.join(cells)} |")
+        else:
+            L += ["No other service on the map. Telemetry and feature flags are left out."]
+
+        st = f["stack"]
+        L += ["", "## Stack", "", "| | | |", "| --- | --- | --- |"]
+        for label, v, key in (
+            ("Language", st["built_from"], "text"),
+            ("Runs on", st["runs_on"], "image"),
+            ("Memory limit", f["run"]["memory"], "text"),
+            ("Health check", f["run"]["health_check"], "text"),
+        ):
+            L.append(f"| {label} | {v[key] if v else 'not found'} | {link(v['at']) if v else ''} |")
+        count = f"{len(st['libraries'])} direct libraries read from " + link(st["manifest"]) if st["manifest"] else ""
+        L += ["", f"{count or 'Library list not readable yet'}.", "", "<details><summary>Libraries</summary>", ""]
+        L += [*[f"- {b['name']} {b['version']}" for b in st["libraries"]], "", "</details>", ""]
+        L += ["## Tests", "", *([f"- {link(t)}" for t in f["tests"]] or ["None found in its folder."]), ""]
+        L += ["## Gaps", "", *([f"- {g}" for g in self.gaps(x)] or ["None found by these checks."]), ""]
+        L += ["## Notes", "", "From [notes.yaml](notes.yaml), which the generator never changes.", ""]
+        for n in notes.get("notes") or []:
+            where = n.get("evidence", "")
+            where = f" ({link(where)})" if n.get("text_at_line") else (f" ([{where}](../../{where}))" if where else "")
+            L.append(f"- **{NOTE_BASIS[n['basis']]}:** {n['text']}{where} Written by {n.get('by') or 'unknown'}.")
+        L += [] if notes.get("notes") else ["Nothing written yet."]
+        d = self.out / "services" / x
+        (d / "facts.json").write_text(json.dumps(f, indent=1) + "\n")
+        (d / "page.md").write_text("\n".join(L) + "\n")
+
+    def journey(self, j):
+        self.here = None
+        seen, order = {j["entry"]: True}, [j["entry"]]
+        for x in order:  # a service is essential only if some path of essential steps leads to it
+            for c in self.facts[x]["needs"]:
+                if not c["used"]:
+                    continue
+                must = seen[x] and (x, c["to"]) not in self.soft and self.tested(c["to"]) != []
+                if c["to"] not in seen:
+                    order.append(c["to"])
+                    seen[c["to"]] = must
+                elif must and not seen[c["to"]]:
+                    seen[c["to"]] = True
+                    order.append(c["to"])
+        order = list(dict.fromkeys(order))
+        gid = {n: f"s{i}" for i, n in enumerate(order)}
+        L = [f"# {j['name']}", "", "[Start here](../start-here.md)", ""]
+        L += [f"The shopper's action is `{j['action']}`. It starts at **{j['entry']}**.", ""]
+        L += ["Solid lines: the journey fails without it. Dotted: it still completes.", ""]
+        L += ["```mermaid", "flowchart LR"]
+        L += [f'  {gid[n]}["{n}"]' for n in order]
+        for a in order:
+            for c in self.facts[a]["needs"]:
+                if c["used"]:
+                    hard = (a, c["to"]) not in self.soft and self.tested(c["to"]) != []
+                    L.append(f"  {gid[a]} {'-->' if hard else '-.->'} {gid[c['to']]}")
+        L += ["```", "", "| Service | Needed for this journey? | How we know | Importance label |"]
+        L += ["| --- | --- | --- | --- |"]
+        for x in sorted(order, key=lambda n: (not seen[n], order.index(n))):
+            hit = self.tested(x)
+            how = "predicted from code" if hit is None else "stopped it and watched"
+            cells = [self.name(x, "../services/"), "yes" if seen[x] else "no", how, self.facts[x]["label"] or "none"]
+            L.append(f"| {' | '.join(cells)} |")
+        odd = [x for x in order if seen[x] and self.facts[x]["label"] in (None, "low", "medium")]
+        L += ["", "## Worth a second look", ""]
+        L += [f"Needed for this journey, but not labelled high or critical: {', '.join(odd) or 'none'}."]
+        quiet = [(x, n) for x in order if x in self.pages for n in self.notes(x).get("notes") or [] if n.get("quiet")]
+        L += ["", "## What can go wrong without an error", ""]
+        L += [f"- **{x}** ({NOTE_BASIS[n['basis']]}): {n['text']}" for x, n in quiet] or ["Nothing recorded."]
+        (self.out / "journeys").mkdir(exist_ok=True)
+        (self.out / "journeys" / f"{j['id']}.md").write_text("\n".join(L) + "\n")
+
+    def start(self, title):
+        self.here = None
+        L = [f"# {title}"]
+        L += ["", f"Generated from commit `{self.repo.commit[:10]}`. Built by a program; notes name their author."]
+        L += ["", "## Journeys", ""]
+        L += [f"- [{j['name']}](journeys/{j['id']}.md)" for j in self.journeys]
+        L += ["", "## Services", "", "| Service | If it stops | Label | Gaps |", "| --- | --- | --- | --- |"]
+        for x in self.pages:
+            label, gaps = self.facts[x]["label"] or "none", str(len(self.gaps(x)))
+            cells = [self.name(x, "services/"), self.impact(x), label, gaps]
+            L.append(f"| {' | '.join(cells)} |")
+        rest = [x for x in self.facts if x not in self.pages]
+        L += ["", f"On the map without a page yet: {', '.join(rest)}."] if rest else []
+        L += ["", "The [full map](service-map.md) has every connection."]
+        (self.out / "start-here.md").write_text("\n".join(L) + "\n")
+
+    def write(self, title, only):
+        unknown = set(only) - set(self.facts)
+        if unknown:
+            sys.exit(f"Not on the map: {', '.join(sorted(unknown))}")
+        self.pages = [x for x in self.facts if (not only or x in only) and self.facts[x]["folder"]]
+        for x in self.pages:
+            self.service(x)
+        for j in self.journeys:
+            self.journey(j)
+        self.start(title)
+
+
+def broken_links(repo, out):
+    """Every link must lead to a page that exists, or to a real line of this exact commit."""
+    bad, count = [], 0
+    for page in [out / "start-here.md", *out.glob("journeys/*.md"), *out.glob("services/*/page.md")]:
+        for target in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+            count += 1
+            if target.startswith(f"{repo.url}/blob/{repo.commit}/"):
+                f, _, line = target.split(f"/blob/{repo.commit}/")[1].partition("#L")
+                if f not in repo.files or (line and int(line) > len(repo.text(f).splitlines())):
+                    bad.append(f"{page.name}: {target}")
+            elif not target.startswith("http") and not (page.parent / target).exists():
+                bad.append(f"{page.name}: {target}")
+    return count, bad
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("repo", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--journeys", type=Path, required=True)
+    ap.add_argument("--only", action="append", default=[])
+    a = ap.parse_args()
+    cfg = yaml.safe_load(a.journeys.read_text())
+    repo = Repo(a.repo.resolve())
+    w = Wiki(repo, a.out.resolve(), cfg["journeys"])
+    w.write(cfg["title"], a.only)
+    count, bad = broken_links(repo, a.out.resolve())
+    if bad:
+        sys.exit("Broken links:\n" + "\n".join(bad))
+    print(f"{len(w.pages)} service pages, {len(cfg['journeys'])} journeys, {count} links, none broken")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,370 @@
+schema: orgwiki-golden/1
+app: cloud-boot-app
+repo_path: projects/cloud-boot-app
+commit: 7b90da9421ec98c7156859cc98bc87f29b340787
+questions:
+  - id: Q01
+    question: What is the application's Maven coordinate and current artifact version in source?
+    expected_answer: com.rwhitney:cloud-boot-app at version 0.0.3.
+    basis: measured
+    evidence:
+      - path: pom.xml
+        line: 5
+      - path: pom.xml
+        line: 6
+      - path: pom.xml
+        line: 7
+    check:
+      group_id: com.rwhitney
+      artifact_id: cloud-boot-app
+      version: "0.0.3"
+
+  - id: Q02
+    question: What Java version and Spring Boot version does the application actually build against, and do the docs match?
+    expected_answer: Java 21 and Spring Boot 4.2.0 in pom.xml; docs contradict code by claiming Spring Boot 4.0 in README.md, docs/architecture.md, and helm/cloud-boot-app/Chart.yaml.
+    basis: measured
+    contradiction: true
+    evidence:
+      - path: pom.xml
+        line: 13
+      - path: pom.xml
+        line: 20
+      - path: README.md
+        line: 18
+      - path: docs/architecture.md
+        line: 4
+      - path: helm/cloud-boot-app/Chart.yaml
+        line: 3
+    check:
+      java_version: "21"
+      spring_boot_version: "4.2.0"
+      doc_claimed_spring_boot_version: "4.0"
+
+  - id: Q03
+    question: How is the container image built and packaged, and does docs/architecture.md match the Dockerfile?
+    expected_answer: Multi-stage Dockerfile builds with maven:3-eclipse-temurin-27 forcing JAR packaging (-Dpackage_type=jar) and runs on gcr.io/distroless/java21-debian13:nonroot; docs/architecture.md contradicts this by stating WAR packaging for standalone containers (pom.xml defaults to war).
+    basis: measured
+    contradiction: true
+    evidence:
+      - path: Dockerfile
+        line: 6
+      - path: Dockerfile
+        line: 17
+      - path: Dockerfile
+        line: 20
+      - path: Dockerfile
+        line: 33
+      - path: docs/architecture.md
+        line: 17
+      - path: pom.xml
+        line: 16
+    check:
+      container_packaging: jar
+      pom_default_packaging: war
+      doc_claimed_container_packaging: war
+      runtime_base_image: gcr.io/distroless/java21-debian13:nonroot
+
+  - id: Q04
+    question: Which database engines are supported in Spring configuration, and does docs/architecture.md list all of them?
+    expected_answer: H2 (default in-memory), MySQL, and PostgreSQL profiles are configured in application.yml with Liquibase migrations; docs/architecture.md contradicts this by listing only H2 and MySQL.
+    basis: measured
+    contradiction: true
+    evidence:
+      - path: src/main/resources/application.yml
+        line: 3
+      - path: src/main/resources/application.yml
+        line: 45
+      - path: src/main/resources/application.yml
+        line: 55
+      - path: src/main/resources/application.yml
+        line: 72
+      - path: docs/architecture.md
+        line: 15
+    check:
+      supported_profiles:
+        - h2
+        - mysql
+        - postgres
+      doc_claimed_databases:
+        - h2
+        - mysql
+
+  - id: Q05
+    question: Does the REST API expose the JPA entity directly or use a separate DTO, and does docs/architecture.md match?
+    expected_answer: DataController accepts and returns DataDTO, not the JPA Data entity; docs/architecture.md contradicts this by stating the Data entity serves as both persistence model and DTO.
+    basis: measured
+    contradiction: true
+    evidence:
+      - path: src/main/java/com/dataservice/controller/DataController.java
+        line: 3
+      - path: src/main/java/com/dataservice/controller/DataController.java
+        line: 43
+      - path: src/main/java/com/dataservice/controller/DataController.java
+        line: 53
+      - path: docs/architecture.md
+        line: 16
+    check:
+      controller_dto_class: com.dataservice.dto.DataDTO
+      doc_claims_entity_is_dto: true
+
+  - id: Q06
+    question: Does the Helm chart appVersion match the Maven pom.xml version?
+    expected_answer: No; helm/cloud-boot-app/Chart.yaml declares chart version 0.2.0 and appVersion 1.0.0, whereas pom.xml declares version 0.0.3.
+    basis: measured
+    contradiction: true
+    evidence:
+      - path: helm/cloud-boot-app/Chart.yaml
+        line: 5
+      - path: helm/cloud-boot-app/Chart.yaml
+        line: 6
+      - path: pom.xml
+        line: 7
+    check:
+      helm_chart_version: "0.2.0"
+      helm_app_version: "1.0.0"
+      pom_version: "0.0.3"
+
+  - id: Q07
+    question: What HTTP endpoints and port/context path does the application expose?
+    expected_answer: Port 8090 with context path /cloud-boot-app/, exposing /api/v1/data (CRUD + /search), /api/v1/security/ssl-check, /version, /welcome, and Actuator /actuator/health and /actuator/prometheus.
+    basis: measured
+    evidence:
+      - path: src/main/resources/application.yml
+        line: 9
+      - path: src/main/resources/application.yml
+        line: 12
+      - path: src/main/resources/application.yml
+        line: 19
+      - path: src/main/java/com/dataservice/controller/DataController.java
+        line: 26
+      - path: src/main/java/com/dataservice/controller/SecurityController.java
+        line: 15
+      - path: src/main/java/com/dataservice/controller/VersionController.java
+        line: 30
+      - path: src/main/java/com/dataservice/controller/VersionController.java
+        line: 45
+    check:
+      port: 8090
+      context_path: /cloud-boot-app/
+      endpoints:
+        - /api/v1/data
+        - /api/v1/data/search
+        - /api/v1/security/ssl-check
+        - /version
+        - /welcome
+        - /actuator/health
+        - /actuator/prometheus
+
+  - id: Q08
+    question: What primary domain data model and schema migration mechanism does the app manage?
+    expected_answer: A single JPA entity Data mapped to table data (id, name, description), with Liquibase managing schema creation and id sequence setup across H2, PostgreSQL, and MySQL (Hibernate ddl-auto is validate).
+    basis: measured
+    evidence:
+      - path: src/main/java/com/dataservice/domain/Data.java
+        line: 9
+      - path: src/main/java/com/dataservice/domain/Data.java
+        line: 13
+      - path: src/main/java/com/dataservice/domain/Data.java
+        line: 17
+      - path: src/main/java/com/dataservice/domain/Data.java
+        line: 20
+      - path: src/main/resources/db/changelog/db.changelog-master.yaml
+        line: 3
+      - path: src/main/resources/application.yml
+        line: 50
+    check:
+      table_name: data
+      columns:
+        - id
+        - name
+        - description
+      migration_tool: liquibase
+      ddl_auto: validate
+
+  - id: Q09
+    question: Who owns the codebase and infrastructure according to repository metadata?
+    expected_answer: Single code owner @rb1whitney across all paths in .github/CODEOWNERS, and maintainer Richard Whitney in application.yml.
+    basis: measured
+    evidence:
+      - path: .github/CODEOWNERS
+        line: 5
+      - path: src/main/resources/application.yml
+        line: 31
+    check:
+      codeowners:
+        - "@rb1whitney"
+      maintainer: Richard Whitney
+
+  - id: Q10
+    question: What deployment paths and GitOps orchestrators exist in the repository?
+    expected_answer: Helm chart (helm/cloud-boot-app), Argo CD Applications (cloud-boot-app-infra for crossplane and cloud-boot-app-workload for helm), Crossplane v2 compositions (aws, gcp, local), Terraform AWS modules (terraform/), Skaffold (skaffold.yaml), and legacy Jenkins config (jenkins/).
+    basis: measured
+    evidence:
+      - path: argocd/application.yaml
+        line: 4
+      - path: argocd/application.yaml
+        line: 26
+      - path: helm/cloud-boot-app/Chart.yaml
+        line: 2
+      - path: README.md
+        line: 128
+      - path: README.md
+        line: 130
+    check:
+      deployment_paths:
+        - helm
+        - argocd
+        - crossplane
+        - terraform
+        - skaffold
+        - jenkins
+
+  - id: Q11
+    question: What are the default Kubernetes replica count, resource limits, HPA, and PDB settings in the Helm chart?
+    expected_answer: Default replicaCount is 2, requests 250m CPU / 512Mi RAM, limits 1000m CPU / 1024Mi RAM, with autoscaling (HPA), PodDisruptionBudget (PDB), Ingress, and ServiceMonitor all disabled by default.
+    basis: measured
+    evidence:
+      - path: helm/cloud-boot-app/values.yaml
+        line: 2
+      - path: helm/cloud-boot-app/values.yaml
+        line: 56
+      - path: helm/cloud-boot-app/values.yaml
+        line: 59
+      - path: helm/cloud-boot-app/values.yaml
+        line: 63
+      - path: helm/cloud-boot-app/values.yaml
+        line: 70
+      - path: helm/cloud-boot-app/values.yaml
+        line: 39
+      - path: helm/cloud-boot-app/values.yaml
+        line: 95
+    check:
+      replica_count: 2
+      cpu_request: 250m
+      memory_request: 512Mi
+      cpu_limit: 1000m
+      memory_limit: 1024Mi
+      hpa_enabled: false
+      pdb_enabled: false
+      ingress_enabled: false
+      service_monitor_enabled: false
+
+  - id: Q12
+    question: What CI/CD pipeline actually runs on push and pull requests?
+    expected_answer: GitHub Actions workflow (.github/workflows/ci.yml) runs lint (JDK 21, Terraform 1.7.5, TFLint, Helm, OPA, Checkov via make lint) followed by test (make test-java) on main and master branches; README.md still shows a legacy Travis CI badge.
+    basis: measured
+    evidence:
+      - path: .github/workflows/ci.yml
+        line: 1
+      - path: .github/workflows/ci.yml
+        line: 10
+      - path: .github/workflows/ci.yml
+        line: 55
+      - path: README.md
+        line: 2
+    check:
+      ci_provider: github-actions
+      jobs:
+        - lint
+        - test
+      branches:
+        - main
+        - master
+
+  - id: Q13
+    question: Have the Helm chart and Crossplane compositions been validated on a live Kubernetes cluster?
+    expected_answer: No; README.md explicitly declares that the Helm chart has not yet been installed on a cluster and the Crossplane compositions have not yet been run against a live Crossplane installation.
+    basis: declared
+    evidence:
+      - path: README.md
+        line: 83
+      - path: README.md
+        line: 126
+    check:
+      helm_installed_live: false
+      crossplane_tested_live: false
+
+  - id: Q14
+    question: What SRE observability and Golden Signals infrastructure is defined in Terraform?
+    expected_answer: CloudWatch log group /aws/sre/cloud-boot-app-golden-signals (30-day retention) with metric filters for Latency, Traffic, Errors, and Saturation under namespace SRE/GoldenSignals, plus CloudWatch alarms.
+    basis: measured
+    evidence:
+      - path: terraform/core/sre-monitoring.tf
+        line: 8
+      - path: terraform/core/sre-monitoring.tf
+        line: 10
+      - path: terraform/core/sre-monitoring.tf
+        line: 29
+      - path: terraform/core/sre-monitoring.tf
+        line: 41
+      - path: terraform/core/sre-monitoring.tf
+        line: 53
+      - path: terraform/core/sre-monitoring.tf
+        line: 65
+    check:
+      log_group: /aws/sre/cloud-boot-app-golden-signals
+      retention_days: 30
+      metric_namespace: SRE/GoldenSignals
+      golden_signals:
+        - Latency
+        - Traffic
+        - Errors
+        - Saturation
+
+  - id: Q15
+    question: How does Argo CD manage sync drift for infrastructure and workload resources?
+    expected_answer: Both Argo CD Applications (cloud-boot-app-infra and cloud-boot-app-workload) track HEAD of github.com/rb1whitney/cloud-boot-app.git with automated prune=true and selfHeal=true.
+    basis: measured
+    evidence:
+      - path: argocd/application.yaml
+        line: 10
+      - path: argocd/application.yaml
+        line: 17
+      - path: argocd/application.yaml
+        line: 18
+      - path: argocd/application.yaml
+        line: 42
+      - path: argocd/application.yaml
+        line: 43
+    check:
+      argocd_apps:
+        - cloud-boot-app-infra
+        - cloud-boot-app-workload
+      target_revision: HEAD
+      prune: true
+      self_heal: true
+
+  - id: Q16
+    question: What is the application's actual monthly cloud spend across AWS or GCP?
+    expected_answer: unknown from the repo
+    basis: unknown
+    evidence: []
+    check: unknown
+
+  - id: Q17
+    question: How many active production users or daily requests does cloud-boot-app currently serve?
+    expected_answer: unknown from the repo
+    basis: unknown
+    evidence: []
+    check: unknown
+
+  - id: Q18
+    question: What is the on-call rotation, paging target, or incident escalation schedule for this service?
+    expected_answer: unknown from the repo
+    basis: unknown
+    evidence: []
+    check: unknown
+
+  - id: Q19
+    question: What contractual uptime SLA or error budget has leadership committed to customers?
+    expected_answer: unknown from the repo
+    basis: unknown
+    evidence: []
+    check: unknown
+
+  - id: Q20
+    question: What are the approved disaster recovery RTO and RPO targets and last tested backup restore date?
+    expected_answer: unknown from the repo
+    basis: unknown
+    evidence: []
+    check: unknown

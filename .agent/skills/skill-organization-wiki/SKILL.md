@@ -1,0 +1,106 @@
+---
+name: skill-organization-wiki
+description: Build and refresh a wiki that explains many applications to someone who did not write them, from committed code only. Shows what each app connects to in every environment (Helm, Kustomize, Crossplane, Compose, Spring, Kotlin and Java), which service calls which, risks and assets, and what a pull request changes about all that. Use when asked to build or refresh the organization wiki, map service dependencies, answer "what uses X", or check whether a PR changes a dependency or database.
+---
+# Organization Wiki
+
+<!-- SAP_BUNDLE_START -->
+> **SaP Substituted Bundle**: `invoke(...)` is structural pseudocode notation in this skill document, not an executable shell binary. Emit the concrete CLI/script commands in **Action Templates** first.
+
+## 1. Action Templates (Concrete How — Read First)
+```bash
+# [κ: organization-wiki-refresh] parent=skill-organization-wiki required_inputs=['wiki_dir', 'app_name']
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml | bin/rtk
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml --only {app_name} | bin/rtk
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/compare.py {wiki_dir}/{app_name}/deployments.yaml --change {repo_dir}={base_ref}..{head_ref} --fail | bin/rtk
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/connections.py {wiki_dir} --used-by {service_name} | bin/rtk
+```
+
+## 2. Procedural Skeleton (Where Calls Fit)
+```text
+PROCEDURE run_skill_organization_wiki_workflow(wiki_dir, app_name):
+  1. PRE-CHECK: helm, kubectl and git on PATH; Python packages from requirements.txt installed; wiki_dir holds wiki.yaml listing each system and the ref to read
+  2. result <- invoke(organization-wiki-refresh, {wiki_dir: "<wiki_dir>", app_name: "<app_name>"})
+  3. POST-CHECK: every fact cites a file and line or is marked unknown; owner.yaml, notes and deployments.yaml written by people are unchanged
+  4. RETURN {Location, Problem, Fix, outputs: ['wiki_pages', 'connections_jsonl', 'dependency_changes']}
+```
+
+## 3. Inlined Child Contracts (Abstract Guarantees)
+- **`κ: organization-wiki-refresh`**
+  - `trigger`: Build or refresh the organization wiki, map what each app connects to in every environment, and compare dependencies before and after a pull request
+  - `inputs`: required `['wiki_dir', 'app_name']`, optional `['repo_dir', 'base_ref', 'head_ref', 'service_name']`
+  - `outputs`: `['wiki_pages', 'connections_jsonl', 'dependency_changes']`
+  - `preconditions`: helm, kubectl and git on PATH; Python packages from requirements.txt installed; wiki_dir holds wiki.yaml listing each system and the ref to read
+  - `postconditions`: every fact cites a file and line or is marked unknown; owner.yaml, notes and deployments.yaml written by people are unchanged
+  - `side_effects`: filesystem=writes generated pages under wiki_dir, which git ignores, network=read-only vulnerability database lookup by osv-scanner
+<!-- SAP_BUNDLE_END -->
+
+Programs collect the facts. AI may explain them, never add to them.
+
+## Which script answers which question
+
+| Question | Script | Result |
+| :--- | :--- | :--- |
+| Rebuild everything | `refresh.py` | All pages below, for each system in `wiki.yaml` |
+| What does this pull request change? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
+| What uses X, and what does Y use? | `connections.py` | One list from every scanner, with how each row is known |
+| What does an app use in each environment? | `deploy.py` | `environments.md` |
+| How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |
+| Which service calls which? | `svcmap.py`, `infer.py` | `service-map.md`, `inferred.json` |
+| What does one service do, and who depends on it? | `wiki.py` | `start-here.md`, journeys and service pages |
+| What is this app, its risks and its assets? | `scan.py`, `orgwiki.py` | `README.md`, `risk.md`, `assets.md`, `facts.jsonl` |
+
+`refresh.py` runs the others in the right order, so start there. Run everything from the folder that holds the
+repositories, with the Python that has `requirements.txt` installed.
+
+## First use
+
+1. Copy `examples/wiki.yaml` to `docs/organization-wiki/wiki.yaml` and list the systems, each with the ref to read.
+2. Run `refresh.py`.
+3. Read every `CHECK BY HAND` line with the user, and correct `<app>/deployments.yaml`. It is never overwritten.
+4. Ask the user the blank questions in `<app>/owner.yaml`. Do not answer them yourself.
+
+## Rules
+
+1. **Facts come from the scripts.** Cite the file and line they give. If they do not know, say so.
+2. **No connection found does not mean none exists.** Code can build an address at run time. Say how a link is known.
+3. **These pages show what a deployment would use, not what is running.** Only live data can show that.
+4. **Keep AI text apart.** Put it in `notes.yaml` with `basis: ai-suggestion`. Check a report written from `facts.jsonl`
+   with `orgwiki.py check-report`; it rejects lines without a source.
+5. **Never commit generated pages to a public repository.** They list weaknesses. `refresh.py` makes git ignore them.
+6. **Secret values are never read.** A setting that comes from a Secret is reported as that, and no more.
+
+## Limits
+
+- Environments are worked out for Java and Kotlin apps that use Spring. One app is read per repository.
+- Compose is the only source for a map of many services. Kubernetes manifests are read for one app at a time.
+- Kustomize components picked in tfvars are found only in the layout `base/`, `components/`, `clouds/`, `overlays/`.
+- Crossplane patch sets and most transforms are not supported. The script stops and names the one it met.
+- `infer.py` found 20 of 23 links seen in traffic in the OpenTelemetry demo 3.2.0. Expect it to miss some.
+
+## References
+
+| Need | File |
+| :--- | :--- |
+| What goes in `wiki.yaml`, `deployments.yaml`, notes and journeys | `references/file-formats.md` |
+| Run the PR check in CI | `references/pull-request-check.md` |
+| The kinds of thing and link in `model.json` | `references/org.ttl`; `references/shapes.ttl` is not run yet |
+
+## Tests
+
+```bash
+.venv/bin/python -B -m unittest discover -s .agent/skills/skill-organization-wiki/tests | bin/rtk
+```
+
+They build two small made-up repositories, so no private code is needed.
+
+## Error Recovery
+
+| Failure / Symptom | Cause | Concrete Fix |
+| :--- | :--- | :--- |
+| `wiki.yaml not found` | First use, or run from the wrong folder | Copy `examples/wiki.yaml` to the wiki folder and run from the folder above the repositories |
+| `expected one Spring app` | The repository holds none, or several | Write `<app>/deployments.yaml` by hand with the right `source`, then run `deploy.py` |
+| `no container for <app>` | The Deployment has another name | Set `app` in `deployments.yaml` to the container name |
+| `patch ... not supported` | A Crossplane feature the reader lacks | Remove that route from `deployments.yaml` and record it under `check_by_hand` |
+| `NEW, not in deployments.yaml` | A new way to deploy appeared | Run `discover.py`, then copy the new route into `deployments.yaml` |
+| `git clone failed` or bad ref | The ref is not in the local copy | Run `git fetch` in that repository, then refresh |

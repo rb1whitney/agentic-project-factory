@@ -1,0 +1,213 @@
+@prefix org: <urn:orgwiki:1:> .
+@prefix sh:  <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# --- Evidence Shape ---
+
+org:EvidenceShape a sh:NodeShape ;
+    sh:targetClass org:Evidence ;
+    sh:property [
+        sh:path org:path ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Evidence must declare a non-empty file path."
+    ] ;
+    sh:property [
+        sh:path org:line ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Evidence must declare a positive integer line number."
+    ] .
+
+# --- Rule 1: Node, Edge, and Risk require evidence unless basis is assumed or unknown ---
+
+org:EvidenceRequiredShape a sh:NodeShape ;
+    sh:targetClass org:Node , org:Edge , org:Risk ;
+    sh:property [
+        sh:path org:basis ;
+        sh:in ( "measured" "declared" "assumed" "unknown" ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Node, Edge, and Risk must declare basis in {measured, declared, assumed, unknown}."
+    ] ;
+    sh:or (
+        [
+            sh:property [
+                sh:path org:basis ;
+                sh:in ( "assumed" "unknown" ) ;
+                sh:minCount 1
+            ]
+        ]
+        [
+            sh:property [
+                sh:path org:evidence ;
+                sh:minCount 1 ;
+                sh:node org:EvidenceShape
+            ]
+        ]
+    ) ;
+    sh:message "Node, Edge, and Risk require at least one valid Evidence unless basis is assumed or unknown." .
+
+# --- Node Shape ---
+
+org:NodeShape a sh:NodeShape ;
+    sh:targetClass org:Node ;
+    sh:property [
+        sh:path org:id ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:kind ;
+        sh:in (
+            "Application" "Capability" "Component" "Endpoint"
+            "DataEntity" "DataStore" "CloudResource" "ContainerImage"
+            "Dependency" "Pipeline" "DeploymentPath" "Document"
+        ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:name ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] .
+
+# --- Edge Shape ---
+
+org:EdgeShape a sh:NodeShape ;
+    sh:targetClass org:Edge ;
+    sh:property [
+        sh:path org:src ;
+        sh:class org:Node ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:rel ;
+        sh:in (
+            "contains" "exposes" "reads_writes" "stores_in"
+            "depends_on" "deploys" "provisions" "documents"
+        ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:dst ;
+        sh:class org:Node ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] .
+
+# --- Risk Shape ---
+
+org:RiskShape a sh:NodeShape ;
+    sh:targetClass org:Risk ;
+    sh:property [
+        sh:path org:id ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:title ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:category ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:severity ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:why ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:action ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] .
+
+# --- Rule 2: Money metrics require both currency and basis ---
+
+org:MetricShape a sh:NodeShape ;
+    sh:targetClass org:Metric ;
+    sh:property [
+        sh:path org:unit ;
+        sh:datatype xsd:string ;
+        sh:minLength 1 ;
+        sh:minCount 1 ;
+        sh:maxCount 1
+    ] ;
+    sh:property [
+        sh:path org:basis ;
+        sh:in ( "measured" "declared" "assumed" "unknown" ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "Every Metric must declare basis in {measured, declared, assumed, unknown}."
+    ] ;
+    sh:or (
+        [
+            sh:not [
+                sh:property [
+                    sh:path org:unit ;
+                    sh:in ( "money" "currency" ) ;
+                    sh:minCount 1
+                ]
+            ]
+        ]
+        [
+            sh:property [
+                sh:path org:currency ;
+                sh:datatype xsd:string ;
+                sh:pattern "^[A-Z]{3}$" ;
+                sh:minCount 1 ;
+                sh:maxCount 1
+            ]
+        ]
+    ) ;
+    sh:message "A Metric with unit money/currency must declare an ISO-4217 3-letter currency and basis." .
+
+org:MoneyMetricShape a sh:NodeShape ;
+    sh:targetClass org:MoneyMetric ;
+    sh:property [
+        sh:path org:currency ;
+        sh:datatype xsd:string ;
+        sh:pattern "^[A-Z]{3}$" ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "MoneyMetric must declare an ISO-4217 3-letter currency."
+    ] ;
+    sh:property [
+        sh:path org:basis ;
+        sh:in ( "measured" "declared" "assumed" "unknown" ) ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:message "MoneyMetric must declare basis in {measured, declared, assumed, unknown}."
+    ] .
