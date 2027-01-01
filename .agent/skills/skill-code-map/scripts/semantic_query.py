@@ -138,7 +138,10 @@ class SemanticQuery:
         nodes = self.graph.get("nodes", {})
         if name in nodes:
             return [name]
-        found = sorted(k for k in nodes if k.endswith("." + name))
+        # `rs:src/quote.rs#get` is a top-level function; Go ids look alike but keep their substring rule below
+        found = sorted(
+            k for k in nodes if k.endswith("." + name) or (k.endswith("#" + name) and not self._is_infra_id(k))
+        )
         if found:
             return found
         if name.count("/") == 1:

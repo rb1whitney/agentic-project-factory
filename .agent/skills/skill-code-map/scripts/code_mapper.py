@@ -15,13 +15,14 @@ from tree_sitter import Parser
 from tree_sitter_languages import get_language
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lang_extra  # noqa: E402
 from safe_io import clean_text, git_argv, readable, write_atomic, yaml_documents  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger("code_mapper")
 
 # Bump when the shape of a cache entry or an extractor changes; stale entries are re-indexed, never trusted.
-CACHE_SCHEMA = 2
+CACHE_SCHEMA = 3
 MAX_FILE_BYTES = 5 * 1024 * 1024  # generated blobs above this add parse time and no structure
 
 
@@ -76,8 +77,8 @@ class CodeMapper:
             "java": self._setup_parser("java"),
             "go": self._setup_parser("go"),
             "hcl": self._setup_parser("hcl"),
-            "rust": self._setup_parser("rust"),
             "yaml": self._setup_parser("yaml"),
+            **{g: self._setup_parser(g) for g in lang_extra.GRAMMARS},
         }
         self._load_cache()
 
@@ -193,8 +194,8 @@ class CodeMapper:
             "skills",
             "vendor",
         }
-        valid_exts = {".java", ".tf", ".hcl", ".rs", ".yaml", ".yml", ".py", ".go"}
-        graph_exts = {".java", ".tf", ".hcl", ".go", ".mod", ".py"}
+        valid_exts = {".java", ".tf", ".hcl", ".yaml", ".yml", ".py", ".go", *lang_extra.LANGS}
+        graph_exts = {".java", ".tf", ".hcl", ".go", ".mod", ".py", *lang_extra.LANGS}
         self.graph_files = []
 
         # Phase 1: walk (directory listing only, no per-file syscalls).
@@ -203,7 +204,8 @@ class CodeMapper:
             ext = path.suffix.lower()
             if ext in graph_exts:
                 self.graph_files.append(path)
-            if ext in valid_exts:
+            output = ext in lang_extra.LANGS and lang_extra.language(path.name) is None  # type stubs, minified bundles
+            if ext in valid_exts and not output:
                 candidates.append(path)
 
         # Phase 2: stat everything concurrently. Per-file stat latency (about 2 ms on WSL /mnt/d)
@@ -281,8 +283,11 @@ class CodeMapper:
             logger.error(f"Failed to read file content for {rel_path}: {e}")
             return
 
+        extra = lang_extra.language(path.name)
         lang_key = (
-            "python"
+            extra.grammar
+            if extra
+            else "python"
             if ext == ".py"
             else "java"
             if ext == ".java"
@@ -290,8 +295,6 @@ class CodeMapper:
             if ext == ".go"
             else "hcl"
             if ext in [".tf", ".hcl"]
-            else "rust"
-            if ext == ".rs"
             else "yaml"
         )
 
@@ -306,7 +309,12 @@ class CodeMapper:
                     # YAML symbols come from PyYAML; helm templates and negative fixtures fail the grammar by design.
                     if tree.root_node.has_error and lang_key != "yaml":
                         self.parse_errors.append(rel_path)
-                    if lang_key == "python":
+                    if extra:
+                        unit = lang_extra.extract(extra, tree.root_node, content)
+                        symbols["types"] = [name for name, _ in unit.types]
+                        symbols["functions"] = [name for name, _ in unit.functions]
+
+                    elif lang_key == "python":
                         query_str = (
                             "(class_definition name: (identifier) @type) (function_definition name: (identifier) @func)"
                         )
@@ -377,20 +385,6 @@ class CodeMapper:
                                 symbols["declarations"].append(f"{tokens[0]}:{tokens[1]}/{tokens[2]}")
                             elif len(tokens) >= 2:
                                 symbols["declarations"].append(f"{tokens[0]}:{tokens[1]}")
-
-                    elif lang_key == "rust":
-                        query_str = (
-                            "(struct_item name: (type_identifier) @name) "
-                            "(function_item name: (identifier) @name) "
-                            "(trait_item name: (type_identifier) @name)"
-                        )
-                        query = self._query(lang_key, query_str)
-                        for node, tag in query.captures(tree.root_node):
-                            name = content[node.start_byte : node.end_byte].decode("utf-8", errors="ignore")
-                            if "type" in tag or "struct" in tag or "trait" in tag:
-                                symbols["types"].append(name)
-                            else:
-                                symbols["functions"].append(name)
 
                     elif lang_key == "yaml":
                         # Inspect YAML text for Kubernetes and Ansible semantic signatures

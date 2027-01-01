@@ -40,7 +40,7 @@ Extract AST symbol map, call/import graph (`relationship_graph`), git forensics 
 
 | Engine | Use for | Entry points |
 | :--- | :--- | :--- |
-| **Python code mapper** (`tree-sitter`) | Symbol inventory, `code_map.md`, package/module import graph, inheritance, PPR `auto_context` ranking | `code_mapper.py`, `graph_builder.py`, `auto_context.py`, `semantic_query.py` |
+| **Python code mapper** (`tree-sitter`) | Java, Go, Python and Terraform in depth; Rust, PHP, C#, TypeScript, JavaScript, Ruby, C++ and Kotlin at file, class and function level (`lang_extra.py`). Symbol inventory, `code_map.md`, package/module import graph, inheritance, PPR `auto_context` ranking | `code_mapper.py`, `graph_builder.py`, `auto_context.py`, `semantic_query.py` |
 | **ast-grep** (rules & policies) | Structural patterns, 6-Pillar Well-Architected audits (`SEC`/`REL`/`OPS`/`PERF`/`COST`/`SUS`), Policy-as-Code hydration | `local_extract.py`, `well_architected_audit.py`, `hydrate_policies.py`, `ast-grep run -p ...` |
 | **State graph** (IaC vs live) | Desired-vs-live drift, Vault posture lint, cluster health, GCP CAI inventory, environment diffs | `state_graph.py`, `k8s_catalog.py`, `gcp_catalog.py` |
 | **Graphify bridge** (`skill-graphify`) | Interactive D3/Mermaid callflow HTML, community/God-node topology, unified code+K8s+Vault+GCP graph | `--format graphify` on `graph_builder.py` / `k8s_catalog.py` / `state_graph.py` / `gcp_catalog.py`, plus `k8s_graphify_extract.py` |
@@ -64,7 +64,7 @@ Extract AST symbol map, call/import graph (`relationship_graph`), git forensics 
 - **Search first, map for noise and relations, then search inside what the map names**: Run the search (`git grep -l`, Grep). Quiet result (about 100 files or fewer): answer from it. Noisy result, or a relation search cannot show (inherits, injects, call chain, multi-hop flow): build or reuse the graph (`~/.cache/skill-code-map/<repo-hash>/`), query it for candidates, then read or search only the files it names. Never stop at the map unless its footer says the list is complete. Measured: plain search matched an exact graph on Go import questions even at 587 matching files; the map cut Claude's cost by 28 percent when named and raised Antigravity's token use; agents that answered from graph output alone found 0.46 of the right files against 0.75 for search (`references/graph-vs-search.md`).
 - **Noise gate (wired)**: `scripts/noise_gate.py` runs as a PreToolUse hook for Claude (`.agent/adapters/settings/claude.json`) and Antigravity (`.agent/hooks/hooks.json`). A search matching more than 100 files is denied once per session with the map commands named; after one map command, or one denial, searches proceed. Quiet searches are untouched. It fails open, so a broken hook never blocks a tool call. Tune with `NOISE_MIN_HITS`; remove the two hook entries to disable.
 - **Trust the footer**: every `semantic_query.py find-usages` answer ends with a coverage footer. For Go package imports it says the list is complete (do not re-search the repository); everything else keeps the generic footer (the graph is syntactic; verify). `closure` now says to verify by reading what the entry file imports and calls, since it lists what a class uses.
-- **Interpreter**: Always run Python AST scripts with `/usr/bin/python3` (system Python with `tree_sitter` bindings) and pipe shell output through `bin/rtk`.
+- **Interpreter**: Run Python AST scripts with a Python that has `tree_sitter` and `tree_sitter_languages` (`requirements.txt`): the repo `.venv/bin/python`, or `/usr/bin/python3` only where they are installed system-wide, and pipe shell output through `bin/rtk`.
 - **Evidence Boundary**: Every readout MUST end with an **Evidence Boundary** line stating static AST vs manifests only vs live cluster state.
 - **Language & Grammar Caveats**: Go graph tracks package-level imports, exported funcs/methods, and Cobra `AddCommand` edges (use `ast-grep` for general call sites); YAML Helm templates must be rendered before `state_graph.py`; `state_graph.py` refuses `*prod*` kubectl contexts unless `--allow-prod-read` is passed and strips all Secret/ConfigMap payloads.
 
@@ -116,7 +116,7 @@ GC=.agent/skills/skill-code-map/scripts/gcp_catalog.py
 
 | Failure / Symptom | Cause | Concrete Fix |
 | :--- | :--- | :--- |
-| `ModuleNotFoundError: tree_sitter` | Invoked `.venv` python instead of system python | Re-run using `/usr/bin/python3` as specified in `## 0` |
+| `ModuleNotFoundError: tree_sitter` | That Python lacks the packages in `requirements.txt` | Re-run using the repo `.venv/bin/python` |
 | `UNAUTHENTICATED: SCC premium` (`gcp_catalog.py`) | Used `--content-type=relationship` on standard project | `gcp_catalog.py` uses `--content-type=resource` + URI walker; never pass `--content-type=relationship` |
 | Search denied by `noise_gate.py` (>100 files) | Broad search triggered noise gate once per session | Run `auto_context.py` or `semantic_query.py` on candidate files, then search inside named files |
 | Unexpected flag/script failure | Broken flag or grammar limit | File papercut: `python3 bin/log_papercut.py --skill skill-code-map --tried "<cmd>" --expected "<ok>" --actual "<err>" --fix "<fix>"` |
