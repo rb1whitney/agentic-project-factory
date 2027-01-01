@@ -1,6 +1,6 @@
 id: organization-wiki-refresh
 trigger: Build or refresh the organization wiki, map what each app connects to in every environment, and
-  compare dependencies before and after a pull request
+  compare dependencies, decisions and risks before and after a pull request
 input_schema:
   required:
     wiki_dir: path
@@ -23,9 +23,10 @@ postconditions:
 resources:
 - .agent/skills/skill-organization-wiki/scripts/refresh.py
 - .agent/skills/skill-organization-wiki/scripts/compare.py
+- .agent/skills/skill-organization-wiki/scripts/review.py
 - .agent/skills/skill-organization-wiki/references/file-formats.md
 side_effects:
-  filesystem: writes generated pages under wiki_dir, which git ignores
+  filesystem: writes generated pages under wiki_dir, which git ignores; review.py --record adds a numbered draft
   network: read-only vulnerability database lookup by osv-scanner
 source_parents:
 - skill-organization-wiki
@@ -35,6 +36,8 @@ action_templates:
   {app_name} | bin/rtk
 - .venv/bin/python .agent/skills/skill-organization-wiki/scripts/compare.py {wiki_dir}/{app_name}/deployments.yaml
   --change {repo_dir}={base_ref}..{head_ref} --fail | bin/rtk
+- .venv/bin/python .agent/skills/skill-organization-wiki/scripts/review.py {repo_dir} {base_ref}..{head_ref}
+  | bin/rtk
 - .venv/bin/python .agent/skills/skill-organization-wiki/scripts/connections.py {wiki_dir} --used-by {service_name}
   | bin/rtk
 bindings:

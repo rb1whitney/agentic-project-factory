@@ -67,6 +67,17 @@ flowchart LR
 | [src/checkout/money/money.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/money/money.go) | `Sum`, `AreEquals`, `Negate`, `signMatches`, `AreSameCurrency`, `MultiplySlow`, `IsPositive`, `IsNegative`, ... |
 | [src/checkout/flags/flags_gen.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/flags/flags_gen.go) | `String` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["main.go"]
+  p1["money.go"]
+  p2["producer.go"]
+  p0 --> p1
+  p0 --> p2
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |

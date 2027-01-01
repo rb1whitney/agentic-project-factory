@@ -1,6 +1,6 @@
 ---
 name: skill-organization-wiki
-description: Build and refresh a wiki that explains many applications to someone who did not write them, from committed code only. Shows what each app connects to in every environment (Helm, Kustomize, Crossplane, Compose, Spring, Kotlin and Java), which service calls which, risks and assets, and what a pull request changes about all that. Use when asked to build or refresh the organization wiki, map service dependencies, answer "what uses X", or check whether a PR changes a dependency or database.
+description: Build and refresh a wiki that explains many applications to someone who did not write them, from committed code only. Shows what each app connects to in every environment (Helm, Kustomize, Crossplane, Compose, Spring, Kotlin and Java), which service calls which, risks and assets, and what a pull request changes about all that. Use when asked to build or refresh the organization wiki, map service dependencies, answer "what uses X", check whether a PR changes a dependency or database, list the decisions the code shows, or draft a decision record.
 ---
 # Organization Wiki
 
@@ -13,6 +13,7 @@ description: Build and refresh a wiki that explains many applications to someone
 .venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml | bin/rtk
 .venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml --only {app_name} | bin/rtk
 .venv/bin/python .agent/skills/skill-organization-wiki/scripts/compare.py {wiki_dir}/{app_name}/deployments.yaml --change {repo_dir}={base_ref}..{head_ref} --fail | bin/rtk
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/review.py {repo_dir} {base_ref}..{head_ref} | bin/rtk
 .venv/bin/python .agent/skills/skill-organization-wiki/scripts/connections.py {wiki_dir} --used-by {service_name} | bin/rtk
 ```
 
@@ -27,22 +28,36 @@ PROCEDURE run_skill_organization_wiki_workflow(wiki_dir, app_name):
 
 ## 3. Inlined Child Contracts (Abstract Guarantees)
 - **`κ: organization-wiki-refresh`**
-  - `trigger`: Build or refresh the organization wiki, map what each app connects to in every environment, and compare dependencies before and after a pull request
+  - `trigger`: Build or refresh the organization wiki, map what each app connects to in every environment, and compare dependencies, decisions and risks before and after a pull request
   - `inputs`: required `['wiki_dir', 'app_name']`, optional `['repo_dir', 'base_ref', 'head_ref', 'service_name']`
   - `outputs`: `['wiki_pages', 'connections_jsonl', 'dependency_changes']`
   - `preconditions`: helm, kubectl and git on PATH; Python packages from requirements.txt installed; wiki_dir holds wiki.yaml listing each system and the ref to read
   - `postconditions`: every fact cites a file and line or is marked unknown; owner.yaml, notes and deployments.yaml written by people are unchanged
-  - `side_effects`: filesystem=writes generated pages under wiki_dir, which git ignores, network=read-only vulnerability database lookup by osv-scanner
+  - `side_effects`: filesystem=writes generated pages under wiki_dir, which git ignores; review.py --record adds a numbered draft, network=read-only vulnerability database lookup by osv-scanner
 <!-- SAP_BUNDLE_END -->
 
 Programs collect the facts. AI may explain them, never add to them.
+
+## What this is for
+
+Someone takes over many services they did not write. The wiki tells them what each one is, what it depends on, what could
+go wrong and which choices were deliberate. The pull request check then shows what each change does to that picture.
+
+Read it from the outside in:
+
+1. `start-here.md`: the whole system, and the five services to read first. The rank is 3 points for each way to lose
+   money, orders or data, and 1 for each customer action that stops with it and each service that uses it.
+2. `services/<name>/page.md`: one service, what it uses and who uses it, and which of its files use which.
+3. `what-could-go-wrong.md` and `decisions.md`: each risk and choice, its cost, and the line of code it came from.
 
 ## Which script answers which question
 
 | Question | Script | Result |
 | :--- | :--- | :--- |
 | Rebuild everything | `refresh.py` | All pages below, for each system in `wiki.yaml` |
-| What does this pull request change? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
+| What does this pull request change about the architecture? | `review.py` | New dependencies, shared tables, lost time limits and new risks, with a draft decision record |
+| Which choices does the code show, and why? | `wiki.py`, `decisions.py` | `decisions.md`; says "not recorded" when nobody wrote a reason |
+| What does this pull request change for its databases? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
 | What uses X, and what does Y use? | `connections.py` | One list from every scanner, with how each row is known |
 | What does an app use in each environment? | `deploy.py` | `environments.md` |
 | How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |
@@ -75,6 +90,12 @@ To see a finished one first, open `docs/organization-wiki/opentelemetry-demo-3.2
    ignore them. `docs/organization-wiki/.gitignore` lets through only the public OpenTelemetry demo.
 6. **Secret values are never read.** A setting that comes from a Secret is reported as that, and no more.
 
+7. **Never guess a reason.** A reason comes from a comment beside the code. Otherwise it stays "not recorded", which does
+   not mean the choice was a mistake.
+8. **Keep it cheap.** The scripts take seconds and use no AI. Run them and read the summary lines, not whole pages or
+   logs. Prefer reading code to starting the system.
+9. **After changing a scanner,** refresh both OpenTelemetry demos and commit their pages with the change.
+
 ## Limits
 
 - Environments are worked out for Java and Kotlin apps that use Spring. One app is read per repository.
@@ -85,6 +106,10 @@ To see a finished one first, open `docs/organization-wiki/opentelemetry-demo-3.2
   run time are missed, and steps that run only sometimes look like the rest.
 - `risks.py` knows seven patterns. It is a list of likely problems to check, and a clean result proves nothing.
 - `risks.py` skips time limits for a service that sets any client timeout, so it can miss a call that has none.
+- Table names are read from SQL and from `@Table`, `@Entity` and `[Table]`. Names built at run time are missed, and the
+  page then says the tables could not be read.
+- `review.py` compares connections between services only when given Compose files with `-f`. It warns, and blocks nothing
+  unless `--fail` is set.
 - `infer.py` found 20 of 23 links seen in traffic in the OpenTelemetry demo 3.2.0. Expect it to miss some.
 
 ## References
@@ -112,5 +137,6 @@ They build two small made-up repositories, so no private code is needed.
 | `no container for <app>` | The Deployment has another name | Set `app` in `deployments.yaml` to the container name |
 | `patch ... not supported` | A Crossplane feature the reader lacks | Remove that route from `deployments.yaml` and record it under `check_by_hand` |
 | `NEW, not in deployments.yaml` | A new way to deploy appeared | Run `discover.py`, then copy the new route into `deployments.yaml` |
+| `give the commits as BASE..HEAD` | `review.py` got one commit, or three dots | Pass two commits, such as `origin/main..HEAD` |
 | `ast-grep` not found | `risks.py` needs it | `pip install ast-grep-cli==0.51.3` |
 | `git clone failed` or bad ref | The ref is not in the local copy | Run `git fetch` in that repository, then refresh |

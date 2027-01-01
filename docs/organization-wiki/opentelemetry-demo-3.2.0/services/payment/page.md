@@ -52,6 +52,15 @@ flowchart LR
 | [src/payment/index.js](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/payment/index.js) | `chargeServiceHandler`, `closeGracefully` |
 | [src/payment/logger.js](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/payment/logger.js) | `mixin`, `formatters` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["index.js"]
+  p1["charge.js"]
+  p0 --> p1
+```
+
 ## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.

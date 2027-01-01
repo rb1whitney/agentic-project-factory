@@ -104,7 +104,7 @@ class Understand(unittest.TestCase):
 
     def test_coupling_names_the_shared_database_but_not_the_queue(self):
         _, _, trace = self.trace()
-        found = understand.coupling([self.flow("POST /api")[0]], self.links, trace)
+        found = understand.coupling([self.flow("POST /api")[0]], self.links, trace, {"books": ["a"], "order": ["b"]})
         self.assertEqual([(k, n) for k, n, _ in found], [("Shared database", ["books", "order"])])
 
     def test_picture_shows_readers_after_the_queue(self):
