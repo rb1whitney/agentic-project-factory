@@ -649,6 +649,51 @@ CONTRACTS_CATALOG = [
         ],
     },
     {
+        "id": "organization-wiki-refresh",
+        "trigger": (
+            "Build or refresh the organization wiki, map what each app connects to in every environment, "
+            "and compare dependencies before and after a pull request"
+        ),
+        "input_schema": {
+            "required": {"wiki_dir": "path", "app_name": "string"},
+            "optional": {"repo_dir": "path", "base_ref": "string", "head_ref": "string", "service_name": "string"},
+        },
+        "output_schema": {"wiki_pages": "path", "connections_jsonl": "path", "dependency_changes": "string"},
+        "preconditions": [
+            "helm, kubectl and git on PATH; Python packages from requirements.txt installed",
+            "wiki_dir holds wiki.yaml listing each system and the ref to read",
+        ],
+        "postconditions": [
+            "every fact cites a file and line or is marked unknown",
+            "owner.yaml, notes and deployments.yaml written by people are unchanged",
+        ],
+        "resources": [
+            ".agent/skills/skill-organization-wiki/scripts/refresh.py",
+            ".agent/skills/skill-organization-wiki/scripts/compare.py",
+            ".agent/skills/skill-organization-wiki/references/file-formats.md",
+        ],
+        "side_effects": {
+            "filesystem": "writes generated pages under wiki_dir, which git ignores",
+            "network": "read-only vulnerability database lookup by osv-scanner",
+        },
+        "source_parents": ["skill-organization-wiki"],
+        "action_templates": [
+            ".venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml | bin/rtk",
+            (
+                ".venv/bin/python .agent/skills/skill-organization-wiki/scripts/refresh.py {wiki_dir}/wiki.yaml "
+                "--only {app_name} | bin/rtk"
+            ),
+            (
+                ".venv/bin/python .agent/skills/skill-organization-wiki/scripts/compare.py "
+                "{wiki_dir}/{app_name}/deployments.yaml --change {repo_dir}={base_ref}..{head_ref} --fail | bin/rtk"
+            ),
+            (
+                ".venv/bin/python .agent/skills/skill-organization-wiki/scripts/connections.py {wiki_dir} "
+                "--used-by {service_name} | bin/rtk"
+            ),
+        ],
+    },
+    {
         "id": "temporal-fleet-lifecycle",
         "trigger": (
             "Operate ephemeral Temporal fleet on GKE Autopilot via temporal_fleet.py "
@@ -909,7 +954,7 @@ AGENT_CONTRACTS = {
     },
     "swarm-engineer": {
         "contract_id": "ast-blast-radius-gate",
-        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor", "skill-claude-workspace-sync", "skill-temporal"],  # noqa: E501
+        "skills": ["skill-code-map", "skill-terraform", "skill-github", "skill-conductor", "skill-claude-workspace-sync", "skill-temporal", "skill-organization-wiki"],  # noqa: E501
         "trigger": "Phase 4 TDD-first implementation, surgical strict-patch edits, and unit test verification",
         "required": {"target_dir": "path", "task_query": "string"},
         "output": {"ranked_context": "string", "evidence_boundary": "string"},

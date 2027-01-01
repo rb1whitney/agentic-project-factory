@@ -1,0 +1,12 @@
+# Kept by hand. The generator reads this file and never changes it.
+purpose:    # one sentence: why does the business need this?
+contact:    # who do you call?
+notes:
+  - text: >-
+      If a request arrives without an item count, this looks like it answers 0 instead of an error, so shipping would
+      be free. Shipping always sends the count today, so it would only matter to a new caller.
+    basis: ai-suggestion
+    by: Claude
+    quiet: true
+    evidence: src/quote/app/routes.php:47
+    text_at_line: "return $quote"

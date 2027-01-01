@@ -1,0 +1,655 @@
+{
+ "schema": "svcmap/1",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "files": [
+  "compose.yaml",
+  "compose.full.yaml"
+ ],
+ "services": {
+  "ad": {
+   "importance": "medium",
+   "src": "src/ad"
+  },
+  "cart": {
+   "importance": "high",
+   "src": "src/cart"
+  },
+  "checkout": {
+   "importance": "critical",
+   "src": "src/checkout"
+  },
+  "currency": {
+   "importance": "high",
+   "src": "src/currency"
+  },
+  "email": {
+   "importance": "medium",
+   "src": "src/email"
+  },
+  "frontend": {
+   "importance": "critical",
+   "src": "src/frontend"
+  },
+  "frontend-proxy": {
+   "importance": "critical",
+   "src": "src/frontend-proxy"
+  },
+  "image-provider": {
+   "importance": "low",
+   "src": "src/image-provider"
+  },
+  "load-generator": {
+   "importance": "low",
+   "src": "src/load-generator"
+  },
+  "payment": {
+   "importance": "critical",
+   "src": "src/payment"
+  },
+  "product-catalog": {
+   "importance": "high",
+   "src": "src/product-catalog"
+  },
+  "quote": {
+   "importance": "low",
+   "src": "src/quote"
+  },
+  "recommendation": {
+   "importance": "medium",
+   "src": "src/recommendation"
+  },
+  "shipping": {
+   "importance": "high",
+   "src": "src/shipping"
+  },
+  "flagd": {
+   "importance": "low",
+   "src": null
+  },
+  "flagd-ui": {
+   "importance": "low",
+   "src": "src/flagd-ui"
+  },
+  "telemetry-docs": {
+   "importance": null,
+   "src": "src/telemetry-docs"
+  },
+  "astronomy-db": {
+   "importance": null,
+   "src": null
+  },
+  "valkey-cart": {
+   "importance": null,
+   "src": null
+  },
+  "otel-collector": {
+   "importance": null,
+   "src": null
+  },
+  "accounting": {
+   "importance": "low",
+   "src": "src/accounting"
+  },
+  "fraud-detection": {
+   "importance": "low",
+   "src": "src/fraud-detection"
+  },
+  "kafka": {
+   "importance": "low",
+   "src": "src/kafka"
+  }
+ },
+ "connections": [
+  {
+   "from": "cart",
+   "to": "valkey-cart",
+   "setting": "VALKEY_ADDR",
+   "configured": "compose.yaml:98",
+   "used": "src/cart/src/Program.cs:25"
+  },
+  {
+   "from": "checkout",
+   "to": "cart",
+   "setting": "CART_ADDR",
+   "configured": "compose.yaml:139",
+   "used": "src/checkout/main.go:121"
+  },
+  {
+   "from": "checkout",
+   "to": "currency",
+   "setting": "CURRENCY_ADDR",
+   "configured": "compose.yaml:140",
+   "used": "src/checkout/main.go:126"
+  },
+  {
+   "from": "checkout",
+   "to": "email",
+   "setting": "EMAIL_ADDR",
+   "configured": "compose.yaml:141",
+   "used": "src/checkout/main.go:131"
+  },
+  {
+   "from": "checkout",
+   "to": "payment",
+   "setting": "PAYMENT_ADDR",
+   "configured": "compose.yaml:142",
+   "used": "src/checkout/main.go:136"
+  },
+  {
+   "from": "checkout",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:143",
+   "used": "src/checkout/main.go:116"
+  },
+  {
+   "from": "checkout",
+   "to": "shipping",
+   "setting": "SHIPPING_ADDR",
+   "configured": "compose.yaml:144",
+   "used": "src/checkout/main.go:111"
+  },
+  {
+   "from": "checkout",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:141",
+   "used": "src/checkout/main.go:141"
+  },
+  {
+   "from": "frontend",
+   "to": "ad",
+   "setting": "AD_ADDR",
+   "configured": "compose.yaml:277",
+   "used": "src/frontend/gateways/rpc/Ad.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "cart",
+   "setting": "CART_ADDR",
+   "configured": "compose.yaml:278",
+   "used": "src/frontend/gateways/rpc/Cart.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "checkout",
+   "setting": "CHECKOUT_ADDR",
+   "configured": "compose.yaml:279",
+   "used": "src/frontend/gateways/rpc/Checkout.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "currency",
+   "setting": "CURRENCY_ADDR",
+   "configured": "compose.yaml:280",
+   "used": "src/frontend/gateways/rpc/Currency.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:281",
+   "used": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "recommendation",
+   "setting": "RECOMMENDATION_ADDR",
+   "configured": "compose.yaml:282",
+   "used": "src/frontend/gateways/rpc/Recommendations.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "shipping",
+   "setting": "SHIPPING_ADDR",
+   "configured": "compose.yaml:283",
+   "used": "src/frontend/gateways/http/Shipping.gateway.ts:6"
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "frontend",
+   "setting": "FRONTEND_HOST",
+   "configured": "compose.yaml:346",
+   "used": "src/frontend-proxy/envoy.tmpl.yaml:199"
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "load-generator",
+   "setting": "LOCUST_WEB_HOST",
+   "configured": "compose.yaml:347",
+   "used": "src/frontend-proxy/envoy.tmpl.yaml:251"
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "image-provider",
+   "setting": "IMAGE_PROVIDER_HOST",
+   "configured": "compose.yaml:356",
+   "used": "src/frontend-proxy/envoy.tmpl.yaml:212"
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "telemetry-docs",
+   "setting": "TELEMETRY_DOCS_HOST",
+   "configured": "compose.yaml:372",
+   "used": "src/frontend-proxy/envoy.tmpl.yaml:304"
+  },
+  {
+   "from": "load-generator",
+   "to": "frontend-proxy",
+   "setting": "LOCUST_HOST",
+   "configured": "compose.yaml:445",
+   "used": null
+  },
+  {
+   "from": "product-catalog",
+   "to": "astronomy-db",
+   "setting": "DB_CONNECTION_STRING",
+   "configured": "compose.yaml:557",
+   "used": "src/product-catalog/main.go:67"
+  },
+  {
+   "from": "recommendation",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:631",
+   "used": "src/recommendation/src/main/resources/application.yaml:13"
+  },
+  {
+   "from": "shipping",
+   "to": "quote",
+   "setting": "QUOTE_ADDR",
+   "configured": "compose.yaml:678",
+   "used": "src/shipping/src/shipping_service/quote.rs:52"
+  },
+  {
+   "from": "accounting",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:26",
+   "used": "src/accounting/Consumer.cs:42"
+  },
+  {
+   "from": "accounting",
+   "to": "astronomy-db",
+   "setting": "DB_CONNECTION_STRING",
+   "configured": "compose.full.yaml:38",
+   "used": "src/accounting/Consumer.cs:22"
+  },
+  {
+   "from": "fraud-detection",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:70",
+   "used": "src/fraud-detection/src/main/kotlin/frauddetection/main.kt:53"
+  }
+ ],
+ "left_out": {
+  "feature flags": 13,
+  "telemetry": 25
+ },
+ "soft": [
+  {
+   "from": "checkout",
+   "to": "email",
+   "evidence": "src/checkout/main.go:327",
+   "text": "failed to send order confirmation",
+   "meaning": "The order still completes. The customer gets no confirmation email."
+  }
+ ],
+ "actions": [
+  {
+   "name": "GET /api/cart",
+   "calls": [
+    "cart",
+    "product-catalog"
+   ],
+   "sometimes": [
+    "currency"
+   ],
+   "action": "src/load-generator/locustfile.py:175",
+   "route": "src/frontend/pages/api/cart.ts"
+  },
+  {
+   "name": "GET /api/data",
+   "calls": [
+    "ad"
+   ],
+   "sometimes": [],
+   "action": "src/load-generator/locustfile.py:169",
+   "route": "src/frontend/pages/api/data.ts"
+  },
+  {
+   "name": "GET /api/products/{id}",
+   "calls": [
+    "product-catalog"
+   ],
+   "sometimes": [
+    "currency"
+   ],
+   "action": "src/load-generator/locustfile.py:185",
+   "route": "src/frontend/pages/api/products/[productId]/index.ts"
+  },
+  {
+   "name": "GET /api/recommendations",
+   "calls": [
+    "product-catalog",
+    "recommendation"
+   ],
+   "sometimes": [
+    "currency"
+   ],
+   "action": "src/load-generator/locustfile.py:159",
+   "route": "src/frontend/pages/api/recommendations.ts"
+  },
+  {
+   "name": "POST /api/cart",
+   "calls": [
+    "cart"
+   ],
+   "sometimes": [],
+   "action": "src/load-generator/locustfile.py:193",
+   "route": "src/frontend/pages/api/cart.ts"
+  },
+  {
+   "name": "POST /api/checkout",
+   "calls": [
+    "checkout",
+    "product-catalog"
+   ],
+   "sometimes": [
+    "currency"
+   ],
+   "action": "src/load-generator/locustfile.py:215",
+   "route": "src/frontend/pages/api/checkout.ts"
+  }
+ ],
+ "predictions": [
+  {
+   "down": "ad",
+   "connected": [
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [
+    "GET /api/data"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "cart",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "checkout"
+   ],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "POST /api/cart",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "checkout",
+   "connected": [
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "currency",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "checkout"
+   ],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": [
+    "GET /api/cart",
+    "GET /api/products/{id}",
+    "GET /api/recommendations"
+   ]
+  },
+  {
+   "down": "email",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [],
+   "broken_sometimes": []
+  },
+  {
+   "down": "frontend",
+   "connected": [
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "GET /api/data",
+    "GET /api/products/{id}",
+    "GET /api/recommendations",
+    "POST /api/cart",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "frontend-proxy",
+   "connected": [
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "GET /api/data",
+    "GET /api/products/{id}",
+    "GET /api/recommendations",
+    "POST /api/cart",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "image-provider",
+   "connected": [
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [],
+   "broken_sometimes": []
+  },
+  {
+   "down": "load-generator",
+   "connected": [
+    "frontend-proxy"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [],
+   "broken_sometimes": []
+  },
+  {
+   "down": "payment",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "checkout"
+   ],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "product-catalog",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator",
+    "recommendation"
+   ],
+   "fails": [
+    "checkout",
+    "recommendation"
+   ],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "GET /api/products/{id}",
+    "GET /api/recommendations",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "quote",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator",
+    "shipping"
+   ],
+   "fails": [
+    "checkout",
+    "shipping"
+   ],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "recommendation",
+   "connected": [
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [
+    "GET /api/recommendations"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "shipping",
+   "connected": [
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "checkout"
+   ],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "telemetry-docs",
+   "connected": [
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [],
+   "shopper_actions_broken": [],
+   "broken_sometimes": []
+  },
+  {
+   "down": "astronomy-db",
+   "connected": [
+    "accounting",
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator",
+    "product-catalog",
+    "recommendation"
+   ],
+   "fails": [
+    "accounting",
+    "checkout",
+    "product-catalog",
+    "recommendation"
+   ],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "GET /api/products/{id}",
+    "GET /api/recommendations",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "valkey-cart",
+   "connected": [
+    "cart",
+    "checkout",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "cart",
+    "checkout"
+   ],
+   "shopper_actions_broken": [
+    "GET /api/cart",
+    "POST /api/cart",
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  },
+  {
+   "down": "kafka",
+   "connected": [
+    "accounting",
+    "checkout",
+    "fraud-detection",
+    "frontend",
+    "frontend-proxy",
+    "load-generator"
+   ],
+   "fails": [
+    "accounting",
+    "checkout",
+    "fraud-detection"
+   ],
+   "shopper_actions_broken": [
+    "POST /api/checkout"
+   ],
+   "broken_sometimes": []
+  }
+ ]
+}

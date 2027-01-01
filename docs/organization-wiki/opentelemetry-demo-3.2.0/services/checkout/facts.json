@@ -1,0 +1,236 @@
+{
+ "schema": "service-facts/1",
+ "service": "checkout",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/checkout",
+ "label": "critical",
+ "needs": [
+  {
+   "from": "checkout",
+   "to": "cart",
+   "setting": "CART_ADDR",
+   "configured": "compose.yaml:139",
+   "used": "src/checkout/main.go:121"
+  },
+  {
+   "from": "checkout",
+   "to": "currency",
+   "setting": "CURRENCY_ADDR",
+   "configured": "compose.yaml:140",
+   "used": "src/checkout/main.go:126"
+  },
+  {
+   "from": "checkout",
+   "to": "email",
+   "setting": "EMAIL_ADDR",
+   "configured": "compose.yaml:141",
+   "used": "src/checkout/main.go:131"
+  },
+  {
+   "from": "checkout",
+   "to": "payment",
+   "setting": "PAYMENT_ADDR",
+   "configured": "compose.yaml:142",
+   "used": "src/checkout/main.go:136"
+  },
+  {
+   "from": "checkout",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:143",
+   "used": "src/checkout/main.go:116"
+  },
+  {
+   "from": "checkout",
+   "to": "shipping",
+   "setting": "SHIPPING_ADDR",
+   "configured": "compose.yaml:144",
+   "used": "src/checkout/main.go:111"
+  },
+  {
+   "from": "checkout",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:141",
+   "used": "src/checkout/main.go:141"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-checkout",
+   "at": "compose.yaml:119"
+  },
+  "memory": {
+   "text": "20M",
+   "at": "compose.yaml:129"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:153"
+  }
+ },
+ "says": {
+  "text": "This service provides checkout services for the application.",
+  "at": "src/checkout/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "CheckoutService.PlaceOrder",
+   "at": "src/checkout/main.go:155"
+  }
+ ],
+ "stack": {
+  "built_from": {
+   "text": "Go 1.26.0",
+   "at": "src/checkout/go.mod:3"
+  },
+  "runs_on": {
+   "image": "gcr.io/distroless/static-debian12:nonroot",
+   "at": "src/checkout/Dockerfile:24"
+  },
+  "libraries": [
+   {
+    "name": "github.com/IBM/sarama",
+    "version": "1.62.0",
+    "at": "src/checkout/go.mod:6"
+   },
+   {
+    "name": "github.com/google/uuid",
+    "version": "1.6.0",
+    "at": "src/checkout/go.mod:7"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk",
+    "version": "1.20.0",
+    "at": "src/checkout/go.mod:8"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/hooks/open-telemetry",
+    "version": "0.3.8",
+    "at": "src/checkout/go.mod:9"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/providers/flagd",
+    "version": "0.8.1",
+    "at": "src/checkout/go.mod:10"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/providers/ofrep",
+    "version": "0.1.7",
+    "at": "src/checkout/go.mod:11"
+   },
+   {
+    "name": "github.com/xdg-go/scram",
+    "version": "1.4.0",
+    "at": "src/checkout/go.mod:12"
+   },
+   {
+    "name": "go.opentelemetry.io/contrib/bridges/otelslog",
+    "version": "0.21.0",
+    "at": "src/checkout/go.mod:13"
+   },
+   {
+    "name": "go.opentelemetry.io/otel",
+    "version": "1.48.0",
+    "at": "src/checkout/go.mod:14"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/trace",
+    "version": "1.48.0",
+    "at": "src/checkout/go.mod:15"
+   },
+   {
+    "name": "google.golang.org/grpc",
+    "version": "1.85.0",
+    "at": "src/checkout/go.mod:16"
+   },
+   {
+    "name": "google.golang.org/protobuf",
+    "version": "1.36.12",
+    "at": "src/checkout/go.mod:17"
+   }
+  ],
+  "manifest": "src/checkout/go.mod"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/checkout/kafka/producer_test.go",
+  "src/checkout/main_test.go",
+  "src/checkout/money/money_test.go",
+  "src/checkout/order_log_test.go"
+ ],
+ "is": "This service provides checkout services for the application",
+ "technology": "Go, gRPC, Kafka client",
+ "lines": 1091,
+ "inside": [
+  [
+   "src/checkout/main.go",
+   [
+    "PlaceOrder",
+    "sendToPostProcessor",
+    "main",
+    "prepareOrderItemsAndShippingQuoteFromCart",
+    "quoteShipping",
+    "shipOrder",
+    "sendOrderConfirmation",
+    "createProducerSpan",
+    "prepOrderItems",
+    "chargeCard",
+    "newFeatureFlagProvider",
+    "convertCurrency",
+    "getUserCart",
+    "mustCreateClient",
+    "emptyUserCart",
+    "mustCreateKafkaProducer",
+    "Check",
+    "Watch",
+    "mustMapEnv"
+   ]
+  ],
+  [
+   "src/checkout/kafka/producer.go",
+   [
+    "configureSecurity",
+    "CreateKafkaProducer",
+    "Begin",
+    "getTopic",
+    "Step",
+    "Printf",
+    "Println",
+    "Print",
+    "Done"
+   ]
+  ],
+  [
+   "src/checkout/money/money.go",
+   [
+    "Sum",
+    "AreEquals",
+    "Negate",
+    "signMatches",
+    "AreSameCurrency",
+    "MultiplySlow",
+    "IsPositive",
+    "IsNegative",
+    "Must",
+    "IsValid",
+    "validNanos",
+    "IsZero"
+   ]
+  ],
+  [
+   "src/checkout/flags/flags_gen.go",
+   [
+    "String"
+   ]
+  ]
+ ],
+ "files": 4
+}

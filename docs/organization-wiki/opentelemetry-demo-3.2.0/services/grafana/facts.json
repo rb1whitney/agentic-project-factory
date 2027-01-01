@@ -1,0 +1,37 @@
+{
+ "schema": "service-facts/1",
+ "service": "grafana",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": null,
+ "label": null,
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "grafana/grafana:13.3.2",
+   "at": "compose.observability.yaml:44"
+  },
+  "memory": {
+   "text": "500M",
+   "at": "compose.observability.yaml:49"
+  },
+  "health_check": null
+ },
+ "says": null,
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "grafana/grafana:13.3.2",
+   "at": "compose.observability.yaml:44"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": null,
+ "tests": [],
+ "is": "Dashboards",
+ "technology": "grafana:13.3.2",
+ "lines": 0,
+ "inside": [],
+ "files": 0
+}

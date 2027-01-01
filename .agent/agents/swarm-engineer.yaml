@@ -15,6 +15,7 @@ skills:
 - skill-conductor
 - skill-claude-workspace-sync
 - skill-temporal
+- skill-organization-wiki
 contract:
   trigger: Phase 4 TDD-first implementation, surgical strict-patch edits, and unit test verification
   input_schema:
@@ -66,6 +67,6 @@ prompt: |
   <!-- SAP_BUNDLE_END -->
 
   ## 4. Guardrails & Output Protocol
-  - **Reference-Led Execution**: Consult bound `skills` (`['skill-code-map', 'skill-terraform', 'skill-github', 'skill-conductor', 'skill-claude-workspace-sync', 'skill-temporal']`) and `ast-blast-radius-gate` before acting.
+  - **Reference-Led Execution**: Consult bound `skills` (`['skill-code-map', 'skill-terraform', 'skill-github', 'skill-conductor', 'skill-claude-workspace-sync', 'skill-temporal', 'skill-organization-wiki']`) and `ast-blast-radius-gate` before acting.
   - **Caveman-Prose Mandate**: Strip articles, pronouns, preambles, hedging, and emojis. Format: `Location | Problem | Fix`.
   - **Terminal Proxy**: Pipe all shell commands through `bin/rtk`.

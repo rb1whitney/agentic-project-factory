@@ -1,5 +1,5 @@
 {
-  "compiled_at": "2026-12-28T01:11:28.308639+00:00",
+  "compiled_at": "2027-01-01T06:51:38.969097+00:00",
   "standard_locations": {
     "agents": ".agent/agents",
     "skills": ".agent/skills",
@@ -231,6 +231,15 @@
       ]
     },
     {
+      "name": "skill-organization-wiki",
+      "description": "Build and refresh a wiki that explains many applications to someone who did not write them, from committed code only. Shows what each app connects to in every environment (Helm, Kustomize, Crossplane, Compose, Spring, Kotlin and Java), which service calls which, risks and assets, and what a pull request changes about all that. Use when asked to build or refresh the organization wiki, map service dependencies, answer \"what uses X\", or check whether a PR changes a dependency or database.",
+      "path": ".agent/skills/skill-organization-wiki",
+      "references_count": 2,
+      "invoked_contracts": [
+        "organization-wiki-refresh"
+      ]
+    },
+    {
       "name": "skill-platform-admin",
       "description": "Workspace specialist for SSH/PAT management, Python venvs, and platform-level onboarding.",
       "path": ".agent/skills/skill-platform-admin",
@@ -413,6 +422,16 @@
       "tier": "auto_promote",
       "promotion_score": 1.0,
       "path": ".agent/contracts/k8s-workload-triage.yaml"
+    },
+    {
+      "id": "organization-wiki-refresh",
+      "trigger": "Build or refresh the organization wiki, map what each app connects to in every environment, and compare dependencies before and after a pull request",
+      "source_parents": [
+        "skill-organization-wiki"
+      ],
+      "tier": "auto_promote",
+      "promotion_score": 0.975,
+      "path": ".agent/contracts/organization-wiki-refresh.yaml"
     },
     {
       "id": "presentation-deck-architect",

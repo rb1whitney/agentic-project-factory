@@ -12,6 +12,7 @@ from tree_sitter import Parser
 from tree_sitter_languages import get_language
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lang_extra  # noqa: E402
 from safe_io import clean_text, clean_tree, git_argv, is_secret, readable, write_atomic  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -35,7 +36,7 @@ SKIP_DIRS = {
 }
 
 
-SOURCE_SUFFIXES = {".java", ".go", ".py", ".tf", ".hcl", ".tfvars", ".yaml", ".yml"}
+SOURCE_SUFFIXES = {".java", ".go", ".py", ".tf", ".hcl", ".tfvars", ".yaml", ".yml", *lang_extra.LANGS}
 
 
 class GraphBuilder:
@@ -60,6 +61,7 @@ class GraphBuilder:
             "go": self._setup_parser("go"),
             "python": self._setup_parser("python"),
             "yaml": self._setup_parser("yaml"),
+            **{g: self._setup_parser(g) for g in lang_extra.GRAMMARS},
         }
 
     def _setup_parser(self, lang_name: str) -> Optional[Parser]:
@@ -101,6 +103,7 @@ class GraphBuilder:
 
         self._build_go(files)
         self._build_python(files)
+        self._build_extra(files)
 
         # Pass 1: index all definitions (Java needs the full class set before linking).
         # Each file is parsed exactly once; the trees are reused by pass 2.
@@ -420,6 +423,24 @@ class GraphBuilder:
                     target = local.get(b.split(".")[0])
                     if target and target != nid:
                         self._add_edge(nid, target, "inherits", rel)
+
+    # --- Rust, PHP, C#, TypeScript, JavaScript, Ruby, C++, Kotlin: see lang_extra.py ---
+    def _build_extra(self, files: List[Path]) -> None:
+        units: Dict[str, Any] = {}
+        for path in files:
+            lang = lang_extra.language(path.name)
+            parser = self.parsers.get(lang.grammar) if lang else None
+            if lang is None or parser is None:
+                continue
+            rel = path.relative_to(self.root_dir).as_posix()
+            try:
+                src = path.read_bytes()
+            except IOError:
+                self.skipped_files.append(rel)
+                continue
+            root = parser.parse(src).root_node
+            units[rel] = (lang, lang_extra.extract(lang, root, src), root.has_error)
+        lang_extra.build(units, self.symbol_table, self._add_edge)
 
     # --- Java: class-keyed nodes, typed edges, receiver-resolved calls ----------
     # Tree-sitter is syntactic only. Calls resolve through declared field/param/local

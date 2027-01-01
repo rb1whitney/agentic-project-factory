@@ -1,0 +1,14 @@
+# The list that built docs/organization-wiki/opentelemetry-demo*. Clone https://github.com/open-telemetry/opentelemetry-demo
+# twice first: into projects/opentelemetry-demo, and into projects/opentelemetry-demo-3.2.0 at tag 3.2.0.
+systems:
+  - name: opentelemetry-demo-3.2.0
+    repo: projects/opentelemetry-demo-3.2.0
+    ref: a099e92e31106ccd7466378655365bcafbfd5ccf
+    compose: [compose.yaml, compose.full.yaml, compose.observability.yaml]
+    notes: .agent/skills/skill-organization-wiki/examples/opentelemetry-demo-3.2.0.yaml
+    journeys: .agent/skills/skill-organization-wiki/examples/opentelemetry-demo-journeys.yaml
+  - name: opentelemetry-demo
+    repo: projects/opentelemetry-demo
+    ref: a062719
+    compose: [compose.yaml, compose.full.yaml, compose.observability.yaml]
+    notes: .agent/skills/skill-organization-wiki/examples/opentelemetry-demo.yaml

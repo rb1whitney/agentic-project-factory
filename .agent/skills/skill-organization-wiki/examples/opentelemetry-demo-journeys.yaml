@@ -1,0 +1,4 @@
+# People name the journeys; the program works out what each one needs.
+title: OpenTelemetry demo shop 3.2.0
+journeys:
+  - {id: place-order, name: Place an order, action: POST /api/checkout, entry: checkout}

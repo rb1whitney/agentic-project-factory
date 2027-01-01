@@ -1,0 +1,99 @@
+{
+ "commit": "a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc",
+ "risks": [
+  {
+   "rule": "paid-then-failed",
+   "service": "checkout",
+   "what": "If \"ship order\" fails after \"charge\" succeeds, the customer has paid and gets an error, and nothing gives the money back",
+   "fix": "Refund, or finish the order later, when a step after payment fails",
+   "at": [
+    "src/checkout/main.go:267",
+    "src/checkout/main.go:290"
+   ],
+   "customer_actions": [
+    "POST /api/checkout"
+   ]
+  },
+  {
+   "rule": "repeat-charges",
+   "service": "checkout",
+   "what": "Sending \"charge\" twice charges twice: nothing in the request marks a repeat",
+   "fix": "Send a key for each order, and charge each key once",
+   "at": [
+    "src/checkout/main.go:519"
+   ],
+   "customer_actions": [
+    "POST /api/checkout"
+   ]
+  },
+  {
+   "rule": "messages-marked-done-early",
+   "service": "accounting",
+   "what": "Messages are marked as done on a timer, even if handling them failed, so a failed one is never retried",
+   "fix": "Mark a message as done only after its work is saved",
+   "at": [
+    "src/accounting/Consumer.cs:169"
+   ],
+   "customer_actions": []
+  },
+  {
+   "rule": "ignored-failure",
+   "service": "checkout",
+   "what": "If \"empty cart\" fails, nobody is told and the work carries on as if it succeeded",
+   "fix": "Retry it, or record the failure",
+   "at": [
+    "src/checkout/main.go:304"
+   ],
+   "customer_actions": [
+    "POST /api/checkout"
+   ]
+  },
+  {
+   "rule": "no-time-limit",
+   "service": "frontend",
+   "what": "No time limit is set on 13 calls to other services (add item, empty cart, place order, request, get image with headers, ...), so one that hangs holds up this service too",
+   "fix": "Set a time limit on each call",
+   "at": [
+    "src/frontend/gateways/rpc/Cart.gateway.ts:19",
+    "src/frontend/gateways/rpc/Cart.gateway.ts:24",
+    "src/frontend/gateways/rpc/Checkout.gateway.ts:14",
+    "src/frontend/utils/Request.ts:22",
+    "src/frontend/components/ProductCard/ProductCard.tsx:16",
+    "src/frontend/gateways/http/Shipping.gateway.ts:31",
+    "src/frontend/gateways/rpc/Ad.gateway.ts:14",
+    "src/frontend/gateways/rpc/Cart.gateway.ts:14",
+    "src/frontend/gateways/rpc/Currency.gateway.ts:14",
+    "src/frontend/gateways/rpc/Currency.gateway.ts:19",
+    "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:14",
+    "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:19",
+    "src/frontend/gateways/rpc/Recommendations.gateway.ts:14"
+   ],
+   "customer_actions": [
+    "GET /api/cart",
+    "GET /api/data",
+    "GET /api/products/{id}",
+    "GET /api/recommendations",
+    "POST /api/cart",
+    "POST /api/checkout"
+   ]
+  },
+  {
+   "rule": "no-time-limit",
+   "service": "checkout",
+   "what": "No time limit is set on 7 calls to other services (empty cart, charge, ship order, get quote, get cart, ...), so one that hangs holds up this service too",
+   "fix": "Set a time limit on each call",
+   "at": [
+    "src/checkout/main.go:473",
+    "src/checkout/main.go:519",
+    "src/checkout/main.go:573",
+    "src/checkout/main.go:436",
+    "src/checkout/main.go:465",
+    "src/checkout/main.go:483",
+    "src/checkout/main.go:500"
+   ],
+   "customer_actions": [
+    "POST /api/checkout"
+   ]
+  }
+ ]
+}

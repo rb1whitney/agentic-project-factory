@@ -1,0 +1,49 @@
+{
+ "schema": "service-facts/1",
+ "service": "kafka",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/kafka",
+ "label": "low",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-kafka",
+   "at": "compose.full.yaml:99"
+  },
+  "memory": {
+   "text": "620M",
+   "at": "compose.full.yaml:111"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.full.yaml:126"
+  }
+ },
+ "says": {
+  "text": "This is used as a message queue service to connect the checkout service with the accounting and fraud detection services.",
+  "at": "src/kafka/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "apache/kafka:4.4.0",
+   "at": "src/kafka/Dockerfile:5"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [],
+ "is": "This is used as a message queue service to connect the checkout service with the accounting and fraud detection services",
+ "technology": "kafka:4.4.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
+}

@@ -1,0 +1,331 @@
+{
+ "schema": "service-facts/1",
+ "service": "frontend",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/frontend",
+ "label": "critical",
+ "needs": [
+  {
+   "from": "frontend",
+   "to": "ad",
+   "setting": "AD_ADDR",
+   "configured": "compose.yaml:277",
+   "used": "src/frontend/gateways/rpc/Ad.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "cart",
+   "setting": "CART_ADDR",
+   "configured": "compose.yaml:278",
+   "used": "src/frontend/gateways/rpc/Cart.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "checkout",
+   "setting": "CHECKOUT_ADDR",
+   "configured": "compose.yaml:279",
+   "used": "src/frontend/gateways/rpc/Checkout.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "currency",
+   "setting": "CURRENCY_ADDR",
+   "configured": "compose.yaml:280",
+   "used": "src/frontend/gateways/rpc/Currency.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:281",
+   "used": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "recommendation",
+   "setting": "RECOMMENDATION_ADDR",
+   "configured": "compose.yaml:282",
+   "used": "src/frontend/gateways/rpc/Recommendations.gateway.ts:7"
+  },
+  {
+   "from": "frontend",
+   "to": "shipping",
+   "setting": "SHIPPING_ADDR",
+   "configured": "compose.yaml:283",
+   "used": "src/frontend/gateways/http/Shipping.gateway.ts:6"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-frontend",
+   "at": "compose.yaml:260"
+  },
+  "memory": {
+   "text": "250M",
+   "at": "compose.yaml:270"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:296"
+  }
+ },
+ "says": {
+  "text": "The frontend is a [Next.js](https://nextjs.org/) application that is composed by two layers.",
+  "at": "src/frontend/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "gcr.io/distroless/nodejs26-debian13:nonroot",
+   "at": "src/frontend/Dockerfile:51"
+  },
+  "libraries": [
+   {
+    "name": "@bufbuild/protobuf",
+    "version": "2.17.0",
+    "at": "src/frontend/package.json:14"
+   },
+   {
+    "name": "@grpc/grpc-js",
+    "version": "1.14.7",
+    "at": "src/frontend/package.json:15"
+   },
+   {
+    "name": "@openfeature/flagd-provider",
+    "version": "0.18.0",
+    "at": "src/frontend/package.json:16"
+   },
+   {
+    "name": "@openfeature/flagd-web-provider",
+    "version": "0.8.0",
+    "at": "src/frontend/package.json:17"
+   },
+   {
+    "name": "@openfeature/react-sdk",
+    "version": "1.4.1",
+    "at": "src/frontend/package.json:18"
+   },
+   {
+    "name": "@opentelemetry/api",
+    "version": "1.10.0",
+    "at": "src/frontend/package.json:19"
+   },
+   {
+    "name": "@opentelemetry/auto-instrumentations-node",
+    "version": "0.84.1",
+    "at": "src/frontend/package.json:20"
+   },
+   {
+    "name": "@opentelemetry/baggage-span-processor",
+    "version": "0.6.1",
+    "at": "src/frontend/package.json:21"
+   },
+   {
+    "name": "@opentelemetry/browser-instrumentation",
+    "version": "0.13.0",
+    "at": "src/frontend/package.json:22"
+   },
+   {
+    "name": "@opentelemetry/browser-sdk",
+    "version": "0.9.2",
+    "at": "src/frontend/package.json:23"
+   },
+   {
+    "name": "@opentelemetry/core",
+    "version": "3.1.2",
+    "at": "src/frontend/package.json:24"
+   },
+   {
+    "name": "@opentelemetry/exporter-logs-otlp-grpc",
+    "version": "0.302.0",
+    "at": "src/frontend/package.json:25"
+   },
+   {
+    "name": "@opentelemetry/exporter-metrics-otlp-grpc",
+    "version": "0.302.0",
+    "at": "src/frontend/package.json:26"
+   },
+   {
+    "name": "@opentelemetry/exporter-trace-otlp-grpc",
+    "version": "0.302.0",
+    "at": "src/frontend/package.json:27"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-alibaba-cloud",
+    "version": "0.41.1",
+    "at": "src/frontend/package.json:28"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-aws",
+    "version": "3.2.1",
+    "at": "src/frontend/package.json:29"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-container",
+    "version": "0.9.3",
+    "at": "src/frontend/package.json:30"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-gcp",
+    "version": "0.61.1",
+    "at": "src/frontend/package.json:31"
+   },
+   {
+    "name": "@opentelemetry/resources",
+    "version": "3.1.2",
+    "at": "src/frontend/package.json:32"
+   },
+   {
+    "name": "@opentelemetry/sdk-logs",
+    "version": "3.1.2",
+    "at": "src/frontend/package.json:33"
+   },
+   {
+    "name": "@opentelemetry/sdk-metrics",
+    "version": "3.1.2",
+    "at": "src/frontend/package.json:34"
+   },
+   {
+    "name": "@opentelemetry/sdk-node",
+    "version": "0.302.0",
+    "at": "src/frontend/package.json:35"
+   },
+   {
+    "name": "@opentelemetry/sdk-trace",
+    "version": "3.1.2",
+    "at": "src/frontend/package.json:36"
+   },
+   {
+    "name": "@opentelemetry/semantic-conventions",
+    "version": "1.45.0",
+    "at": "src/frontend/package.json:37"
+   },
+   {
+    "name": "@tanstack/react-query",
+    "version": "5.108.5",
+    "at": "src/frontend/package.json:38"
+   },
+   {
+    "name": "cookies-next",
+    "version": "6.2.0",
+    "at": "src/frontend/package.json:39"
+   },
+   {
+    "name": "currency-symbol-map",
+    "version": "5.1.0",
+    "at": "src/frontend/package.json:40"
+   },
+   {
+    "name": "dotenv",
+    "version": "18.0.10",
+    "at": "src/frontend/package.json:41"
+   },
+   {
+    "name": "dotenv-expand",
+    "version": "1000.0.0",
+    "at": "src/frontend/package.json:42"
+   },
+   {
+    "name": "next",
+    "version": "16.5.0",
+    "at": "src/frontend/package.json:43"
+   },
+   {
+    "name": "pino",
+    "version": "10.4.0",
+    "at": "src/frontend/package.json:44"
+   },
+   {
+    "name": "react",
+    "version": "19.3.1",
+    "at": "src/frontend/package.json:45"
+   },
+   {
+    "name": "react-dom",
+    "version": "19.3.1",
+    "at": "src/frontend/package.json:46"
+   },
+   {
+    "name": "sharp",
+    "version": "0.35.6",
+    "at": "src/frontend/package.json:47"
+   },
+   {
+    "name": "styled-components",
+    "version": "6.7.0",
+    "at": "src/frontend/package.json:48"
+   },
+   {
+    "name": "uuid",
+    "version": "14.0.3",
+    "at": "src/frontend/package.json:49"
+   }
+  ],
+  "manifest": "src/frontend/package.json"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [],
+ "is": "The frontend is a Next.js application that is composed by two layers",
+ "technology": "TypeScript, Next.js, React, gRPC",
+ "lines": 4526,
+ "inside": [
+  [
+   "src/frontend/pages/cart/checkout/[orderId]/index.tsx",
+   [
+    "Checkout"
+   ]
+  ],
+  [
+   "src/frontend/components/CheckoutForm/CheckoutForm.tsx",
+   [
+    "formData"
+   ]
+  ],
+  [
+   "src/frontend/gateways/Api.gateway.ts",
+   [
+    "Apis",
+    "get",
+    "getShippingCost",
+    "placeOrder",
+    "listRecommendations",
+    "addCartItem",
+    "getProduct",
+    "getCart",
+    "listAds",
+    "listProducts",
+    "emptyCart",
+    "getSupportedCurrencyList"
+   ]
+  ],
+  [
+   "src/frontend/pages/product/[productId]/index.tsx",
+   [
+    "ProductDetail",
+    "y"
+   ]
+  ],
+  [
+   "src/frontend/components/ProductCard/ProductCard.tsx",
+   [
+    "ProductCard",
+    "getImageWithHeaders"
+   ]
+  ],
+  [
+   "src/frontend/components/CartItems/CartItems.tsx",
+   [
+    "ductList",
+    "queryFn"
+   ]
+  ]
+ ],
+ "files": 61
+}

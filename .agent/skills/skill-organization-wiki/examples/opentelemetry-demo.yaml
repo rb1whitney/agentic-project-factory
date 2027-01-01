@@ -1,0 +1,18 @@
+# Judgements the map cannot read from structure. Each must quote the line it rests on; the build stops if that line changes.
+survives_without:
+  - from: checkout
+    to: email
+    evidence: src/checkout/main.go:334
+    text: "failed to send order confirmation"
+    meaning: The order still completes. The customer gets no confirmation email, and nothing retries it.
+  - from: checkout
+    to: kafka
+    evidence: src/checkout/main.go:640
+    text: "logger.ErrorContext(ctx, failure"
+    meaning: The order still completes. Messages queue in memory for retry, so accounting and fraud checks fall behind.
+only_when:
+  - to: currency
+    through: src/frontend/services/ProductCatalog.service.ts
+    evidence: src/frontend/services/ProductCatalog.service.ts:12
+    text: "currencyCode !== defaultCurrencyCode"
+    meaning: Product prices need currency only when the shopper is not using US dollars.

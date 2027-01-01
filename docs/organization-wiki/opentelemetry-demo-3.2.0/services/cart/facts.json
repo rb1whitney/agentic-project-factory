@@ -1,0 +1,233 @@
+{
+ "schema": "service-facts/1",
+ "service": "cart",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/cart",
+ "label": "high",
+ "needs": [
+  {
+   "from": "cart",
+   "to": "valkey-cart",
+   "setting": "VALKEY_ADDR",
+   "configured": "compose.yaml:98",
+   "used": "src/cart/src/Program.cs:25"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-cart",
+   "at": "compose.yaml:80"
+  },
+  "memory": {
+   "text": "160M",
+   "at": "compose.yaml:90"
+  },
+  "health_check": null
+ },
+ "says": {
+  "text": "This service stores user shopping carts in Valkey.",
+  "at": "src/cart/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "CartService.AddItem",
+   "at": "src/cart/src/services/CartService.cs:13"
+  },
+  {
+   "kind": "gRPC",
+   "name": "CartService.EmptyCart",
+   "at": "src/cart/src/services/CartService.cs:13"
+  },
+  {
+   "kind": "gRPC",
+   "name": "CartService.GetCart",
+   "at": "src/cart/src/services/CartService.cs:13"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "mcr.microsoft.com/dotnet/runtime-deps:11.0.1-alpine3.24",
+   "at": "src/cart/src/Dockerfile:45"
+  },
+  "libraries": [
+   {
+    "name": "Grpc.AspNetCore",
+    "version": "2.85.0",
+    "at": "src/cart/src/cart.csproj:19"
+   },
+   {
+    "name": "Grpc.AspNetCore.HealthChecks",
+    "version": "2.85.0",
+    "at": "src/cart/src/cart.csproj:20"
+   },
+   {
+    "name": "Grpc.Net.Client",
+    "version": "2.85.0",
+    "at": "src/cart/src/cart.csproj:21"
+   },
+   {
+    "name": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
+    "version": "1.21.0",
+    "at": "src/cart/src/cart.csproj:22"
+   },
+   {
+    "name": "OpenTelemetry.Extensions.Hosting",
+    "version": "1.21.0",
+    "at": "src/cart/src/cart.csproj:23"
+   },
+   {
+    "name": "OpenTelemetry.Instrumentation.GrpcNetClient",
+    "version": "1.21.0-beta.1",
+    "at": "src/cart/src/cart.csproj:24"
+   },
+   {
+    "name": "OpenTelemetry.Instrumentation.Http",
+    "version": "1.21.0",
+    "at": "src/cart/src/cart.csproj:25"
+   },
+   {
+    "name": "OpenTelemetry.Instrumentation.Process",
+    "version": "1.21.0-rc.1",
+    "at": "src/cart/src/cart.csproj:26"
+   },
+   {
+    "name": "OpenTelemetry.Instrumentation.StackExchangeRedis",
+    "version": "1.21.0-beta.1",
+    "at": "src/cart/src/cart.csproj:27"
+   },
+   {
+    "name": "OpenTelemetry.OpAmp.Client",
+    "version": "0.11.0-alpha.1",
+    "at": "src/cart/src/cart.csproj:28"
+   },
+   {
+    "name": "OpenTelemetry.Instrumentation.Runtime",
+    "version": "1.21.0",
+    "at": "src/cart/src/cart.csproj:29"
+   },
+   {
+    "name": "OpenTelemetry.Resources.Container",
+    "version": "1.21.0-beta.1",
+    "at": "src/cart/src/cart.csproj:30"
+   },
+   {
+    "name": "OpenTelemetry.Resources.Host",
+    "version": "1.21.0-beta.1",
+    "at": "src/cart/src/cart.csproj:31"
+   },
+   {
+    "name": "StackExchange.Redis",
+    "version": "3.5.0",
+    "at": "src/cart/src/cart.csproj:32"
+   },
+   {
+    "name": "OpenFeature.Providers.Flagd",
+    "version": "0.8.2",
+    "at": "src/cart/src/cart.csproj:33"
+   },
+   {
+    "name": "OpenFeature",
+    "version": "2.14.2",
+    "at": "src/cart/src/cart.csproj:34"
+   },
+   {
+    "name": "OpenFeature.Hosting",
+    "version": "2.14.2",
+    "at": "src/cart/src/cart.csproj:35"
+   }
+  ],
+  "manifest": "src/cart/src/cart.csproj"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/cart/tests/CartServiceTests.cs",
+  "src/cart/tests/ValkeyMemoryPressureTests.cs",
+  "src/cart/tests/cart.tests.csproj",
+  "src/cart/tests/packages.lock.json"
+ ],
+ "is": "This service stores user shopping carts in Valkey",
+ "technology": "C#, gRPC, Redis client",
+ "lines": 934,
+ "inside": [
+  [
+   "src/cart/src/cartstore/ValkeyCartStore.cs",
+   [
+    "EnsureRedisConnected",
+    "AddItemAsync",
+    "GetCartAsync",
+    "ValkeyCartStore",
+    "EmptyCartAsync",
+    "ReconcileMemoryPressureAsync",
+    "Ping",
+    "IsOutOfMemory",
+    "GetConnection",
+    "Initialize"
+   ]
+  ],
+  [
+   "src/cart/src/Log.cs",
+   [
+    "AddItemAsync",
+    "ValkeyMemoryPressureEnabled",
+    "ValkeyMemoryPressureDisabled",
+    "ValkeyWriteOutOfMemory",
+    "ValkeyMemoryPressureFailed",
+    "HealthCheckRequest",
+    "HealthWatchRequest",
+    "RedisSmallTestOutOfMemory",
+    "RedisConnectionRestored",
+    "RedisConnecting",
+    "RedisSmallTestResult",
+    "RedisConnectionLost",
+    "EmptyCartAsync",
+    "RedisInternalError",
+    "GetCartAsync",
+    "RedisConnectionFailed",
+    "RedisConnected",
+    "RedisSmallTest"
+   ]
+  ],
+  [
+   "src/cart/src/services/HealthCheckService.cs",
+   [
+    "Check",
+    "CheckHealthAsync",
+    "Watch",
+    "ConvertToGrpcStatus",
+    "HealthServiceImpl",
+    "MatchesService",
+    "ReadinessCheck"
+   ]
+  ],
+  [
+   "src/cart/src/cartstore/ValkeyMemoryPressure.cs",
+   [
+    "ReconcileAsync"
+   ]
+  ],
+  [
+   "src/cart/src/services/CartService.cs",
+   [
+    "EmptyCart",
+    "GetCart",
+    "AddItem",
+    "CartService"
+   ]
+  ],
+  [
+   "src/cart/src/OpAmpClientSetup.cs",
+   [
+    "StartAsync"
+   ]
+  ]
+ ],
+ "files": 8
+}

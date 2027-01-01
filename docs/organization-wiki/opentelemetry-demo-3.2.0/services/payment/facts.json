@@ -1,0 +1,189 @@
+{
+ "schema": "service-facts/1",
+ "service": "payment",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/payment",
+ "label": "critical",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-payment",
+   "at": "compose.yaml:477"
+  },
+  "memory": {
+   "text": "140M",
+   "at": "compose.yaml:487"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:504"
+  }
+ },
+ "says": {
+  "text": "This service is responsible for processing and validating payments through the application.",
+  "at": "src/payment/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "PaymentService.Charge",
+   "at": "src/payment/index.js:46"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "gcr.io/distroless/nodejs24-debian13:nonroot",
+   "at": "src/payment/Dockerfile:16"
+  },
+  "libraries": [
+   {
+    "name": "@grpc/grpc-js",
+    "version": "1.14.7",
+    "at": "src/payment/package.json:12"
+   },
+   {
+    "name": "@grpc/proto-loader",
+    "version": "0.8.1",
+    "at": "src/payment/package.json:13"
+   },
+   {
+    "name": "@openfeature/flagd-provider",
+    "version": "0.18.0",
+    "at": "src/payment/package.json:14"
+   },
+   {
+    "name": "@openfeature/ofrep-provider",
+    "version": "0.2.5",
+    "at": "src/payment/package.json:15"
+   },
+   {
+    "name": "@openfeature/server-sdk",
+    "version": "1.23.0",
+    "at": "src/payment/package.json:16"
+   },
+   {
+    "name": "@opentelemetry/api",
+    "version": "1.10.0",
+    "at": "src/payment/package.json:17"
+   },
+   {
+    "name": "@opentelemetry/auto-instrumentations-node",
+    "version": "0.84.1",
+    "at": "src/payment/package.json:18"
+   },
+   {
+    "name": "@opentelemetry/core",
+    "version": "3.1.2",
+    "at": "src/payment/package.json:19"
+   },
+   {
+    "name": "@opentelemetry/instrumentation-runtime-node",
+    "version": "0.39.1",
+    "at": "src/payment/package.json:20"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-alibaba-cloud",
+    "version": "0.41.1",
+    "at": "src/payment/package.json:21"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-aws",
+    "version": "3.2.1",
+    "at": "src/payment/package.json:22"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-container",
+    "version": "0.9.3",
+    "at": "src/payment/package.json:23"
+   },
+   {
+    "name": "@opentelemetry/resource-detector-gcp",
+    "version": "0.61.1",
+    "at": "src/payment/package.json:24"
+   },
+   {
+    "name": "@opentelemetry/resources",
+    "version": "3.1.2",
+    "at": "src/payment/package.json:25"
+   },
+   {
+    "name": "@opentelemetry/sdk-metrics",
+    "version": "3.1.2",
+    "at": "src/payment/package.json:26"
+   },
+   {
+    "name": "@opentelemetry/sdk-node",
+    "version": "0.302.0",
+    "at": "src/payment/package.json:27"
+   },
+   {
+    "name": "@opentelemetry/semantic-conventions",
+    "version": "1.45.0",
+    "at": "src/payment/package.json:28"
+   },
+   {
+    "name": "grpc-js-health-check",
+    "version": "1.2.2",
+    "at": "src/payment/package.json:29"
+   },
+   {
+    "name": "pino",
+    "version": "10.4.0",
+    "at": "src/payment/package.json:30"
+   },
+   {
+    "name": "pino-opentelemetry-transport",
+    "version": "5.0.0",
+    "at": "src/payment/package.json:31"
+   },
+   {
+    "name": "simple-card-validator",
+    "version": "1.1.0",
+    "at": "src/payment/package.json:32"
+   },
+   {
+    "name": "uuid",
+    "version": "14.0.3",
+    "at": "src/payment/package.json:33"
+   }
+  ],
+  "manifest": "src/payment/package.json"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [],
+ "is": "This service is responsible for processing and validating payments through the application",
+ "technology": "JavaScript, gRPC",
+ "lines": 238,
+ "inside": [
+  [
+   "src/payment/charge.js",
+   [
+    "charge",
+    "newFeatureFlagProvider",
+    "random"
+   ]
+  ],
+  [
+   "src/payment/index.js",
+   [
+    "chargeServiceHandler",
+    "closeGracefully"
+   ]
+  ],
+  [
+   "src/payment/logger.js",
+   [
+    "mixin",
+    "formatters"
+   ]
+  ]
+ ],
+ "files": 3
+}

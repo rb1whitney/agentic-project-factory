@@ -1,0 +1,60 @@
+{
+ "schema": "service-facts/1",
+ "service": "currency",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/currency",
+ "label": "high",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-currency",
+   "at": "compose.yaml:183"
+  },
+  "memory": {
+   "text": "20M",
+   "at": "compose.yaml:195"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:208"
+  }
+ },
+ "says": {
+  "text": "The Currency Service does the conversion from one currency to another. It is a C++ based service.",
+  "at": "src/currency/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "CurrencyService.Convert",
+   "at": "src/currency/src/server.cpp:141"
+  },
+  {
+   "kind": "gRPC",
+   "name": "CurrencyService.GetSupportedCurrencies",
+   "at": "src/currency/src/server.cpp:141"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "base",
+   "at": "src/currency/Dockerfile:51"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [],
+ "is": "The Currency Service does the conversion from one currency to another",
+ "technology": "C++, gRPC",
+ "lines": 577,
+ "inside": [],
+ "files": 0
+}

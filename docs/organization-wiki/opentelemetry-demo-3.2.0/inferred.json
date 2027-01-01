@@ -1,0 +1,217 @@
+{
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "connections": [
+  {
+   "from": "accounting",
+   "to": "kafka",
+   "evidence": {
+    "setting": "src/accounting/Consumer.cs:42"
+   }
+  },
+  {
+   "from": "cart",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/cart/src/Program.cs:99"
+   }
+  },
+  {
+   "from": "cart",
+   "to": "valkey-cart",
+   "evidence": {
+    "setting": "src/cart/src/Program.cs:25"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "accounting",
+   "evidence": {
+    "topic": "KAFKA_TOPIC"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "cart",
+   "evidence": {
+    "setting": "src/checkout/main.go:121",
+    "client": "src/checkout/main.go:77"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "currency",
+   "evidence": {
+    "setting": "src/checkout/main.go:126",
+    "client": "src/checkout/main.go:78"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "email",
+   "evidence": {
+    "setting": "src/checkout/main.go:131",
+    "endpoint": "src/checkout/main.go:534"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "fraud-detection",
+   "evidence": {
+    "topic": "KAFKA_TOPIC"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "kafka",
+   "evidence": {
+    "setting": "src/checkout/main.go:141"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "payment",
+   "evidence": {
+    "setting": "src/checkout/main.go:136",
+    "client": "src/checkout/main.go:80"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "product-catalog",
+   "evidence": {
+    "setting": "src/checkout/main.go:116",
+    "client": "src/checkout/main.go:76"
+   }
+  },
+  {
+   "from": "checkout",
+   "to": "shipping",
+   "evidence": {
+    "setting": "src/checkout/main.go:111",
+    "endpoint": "src/checkout/main.go:424"
+   }
+  },
+  {
+   "from": "fraud-detection",
+   "to": "kafka",
+   "evidence": {
+    "setting": "src/fraud-detection/src/main/kotlin/frauddetection/main.kt:53"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "ad",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/Ad.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/Ad.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "cart",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/Cart.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/Cart.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "checkout",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/Checkout.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/Checkout.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "currency",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/Currency.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/Currency.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "product-catalog",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "recommendation",
+   "evidence": {
+    "setting": "src/frontend/gateways/rpc/Recommendations.gateway.ts:7",
+    "client": "src/frontend/gateways/rpc/Recommendations.gateway.ts:5"
+   }
+  },
+  {
+   "from": "frontend",
+   "to": "shipping",
+   "evidence": {
+    "setting": "src/frontend/gateways/http/Shipping.gateway.ts:6",
+    "endpoint": "src/frontend/gateways/http/Shipping.gateway.ts:31"
+   }
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "flagd-ui",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:238"
+   }
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "frontend",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:199"
+   }
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "image-provider",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:212"
+   }
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:291"
+   }
+  },
+  {
+   "from": "frontend-proxy",
+   "to": "telemetry-docs",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:304"
+   }
+  },
+  {
+   "from": "product-catalog",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/product-catalog/opamp.go:23"
+   }
+  },
+  {
+   "from": "recommendation",
+   "to": "product-catalog",
+   "evidence": {
+    "client": "src/recommendation/src/main/java/oteldemo/recommendation/RecommendationApplication.java:11",
+    "setting": "src/recommendation/src/main/resources/application.yaml:13"
+   }
+  },
+  {
+   "from": "shipping",
+   "to": "quote",
+   "evidence": {
+    "setting": "src/shipping/src/shipping_service/quote.rs:52",
+    "address": "src/shipping/src/shipping_service/quote.rs:53",
+    "endpoint": "src/shipping/src/shipping_service/quote.rs:56"
+   }
+  }
+ ]
+}

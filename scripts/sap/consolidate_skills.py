@@ -81,6 +81,7 @@ CONSOLIDATION_MAP = {
     "skill-agent-comm": [],
     "skill-global-swarm": [],
     "skill-temporal": [],
+    "skill-organization-wiki": [],
 }
 
 

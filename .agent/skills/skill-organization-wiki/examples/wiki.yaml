@@ -1,0 +1,17 @@
+# Copy to docs/organization-wiki/wiki.yaml and list your own systems. Paths are relative to the folder you run in.
+systems:
+  # A Java or Kotlin Spring app. "platform" lists other repositories that deploy it, each with the ref to read
+  - name: orders
+    repo: projects/orders
+    ref: origin/main
+    platform: {projects/platform: origin/main}
+    docs: []   # extra documents about it, such as docs/orders.md
+
+  # A system of many services described by Compose files
+  - name: shop
+    repo: projects/shop
+    ref: v1.0.0
+    compose: [compose.yaml]
+    # notes: shop-notes.yaml        judgements code cannot settle, each quoting the line it rests on
+    # journeys: shop-journeys.yaml  what customers do; people name them, the program works out what each needs
+    # only: [checkout]              write pages for these services; leave out to write all

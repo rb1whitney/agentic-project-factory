@@ -1,0 +1,37 @@
+name: Organization Wiki Tests
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - '.agent/skills/skill-organization-wiki/**'
+      - '.agent/skills/skill-code-map/scripts/**'
+      - 'tests/test_extra_languages.py'
+      - 'requirements.txt'
+      - '.github/workflows/organization-wiki.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - '.agent/skills/skill-organization-wiki/**'
+      - '.agent/skills/skill-code-map/scripts/**'
+      - 'tests/test_extra_languages.py'
+      - 'requirements.txt'
+      - '.github/workflows/organization-wiki.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Organization wiki and code map tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt ast-grep-cli==0.51.3
+      # The tests stop, rather than skip, if CI lacks helm or kubectl
+      - run: helm version --short && kubectl version --client
+      - run: python -B -m unittest discover -s .agent/skills/skill-organization-wiki/tests
+      - run: python -B -m unittest tests.test_extra_languages
