@@ -1,5 +1,7 @@
 # Service map: predicted from code, not yet observed
 
+**How current is this?** Built from 3.2.0 (`a099e92e31`, 2026-12-10). Newer code (`a062719f84`, 2026-12-29) has 85 commits that this page does not cover. No longer found there: messages lost in an outage (checkout).
+
 Commit `a099e92e31`. Solid lines: assumed needed. Dotted: the caller is expected to carry on without it.
 
 ```mermaid

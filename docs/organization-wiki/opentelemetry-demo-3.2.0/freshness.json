@@ -1,0 +1,16 @@
+{
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "date": "2026-12-10",
+ "newest": "a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc",
+ "behind": 85,
+ "newest_date": "2026-12-29",
+ "tag": "3.2.0",
+ "gone": [
+  [
+   "unconfirmed-messages",
+   "checkout"
+  ]
+ ],
+ "new": [],
+ "says": "**How current is this?** Built from 3.2.0 (`a099e92e31`, 2026-12-10). Newer code (`a062719f84`, 2026-12-29) has 85 commits that this page does not cover. No longer found there: messages lost in an outage (checkout)."
+}

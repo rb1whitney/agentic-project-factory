@@ -8,11 +8,14 @@ still built and the exit code is 1.
 """
 
 import argparse
+import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import discover
+import freshness
 import snapshot
 import yaml
 
@@ -26,17 +29,38 @@ def step(script, *args):
     print("  " + done.stdout.strip().replace("\n", "\n  "))
 
 
+def current(system, out, root, commit, prepare=None):
+    """Mark the pages with how far the code has moved on, and which risks a scan of the newest code adds or drops."""
+    found = freshness.look(root / system["repo"], commit)
+    if found["behind"]:
+        was = json.loads((out / "what-could-go-wrong.json").read_text())["risks"]
+        try:
+            newest = snapshot.many(root, {system["repo"]: found["newest"]})
+            with newest as (copy, _), tempfile.TemporaryDirectory() as tmp:
+                if prepare:
+                    prepare(copy / system["repo"], tmp)
+                step("risks.py", copy / system["repo"], tmp)
+                now = json.loads((Path(tmp) / "what-could-go-wrong.json").read_text())["risks"]
+        except (RuntimeError, SystemExit) as error:  # a moved Compose file must not stop the pages for this version
+            now = None
+            print(f"  the newest code could not be scanned: {error}")
+        found |= freshness.changed(was, now)
+    freshness.write(out, found)
+    print(f"  {freshness.say(found)}")
+
+
 def app(system, folder, out, root):
     """One application: its brief, its environments, and how it can be deployed."""
     repo, refs = system["repo"], {system["repo"]: system.get("ref", "HEAD"), **system.get("platform", {})}
     spec_file = out / "deployments.yaml"
-    with snapshot.many(root, refs) as (copy, _):
+    with snapshot.many(root, refs) as (copy, commits):
         found = discover.discover(copy, repo, [r for r in refs if r != repo])
         scan = copy / "scan.json"
         step("scan.py", copy / repo, scan)
         docs = [x for d in system.get("docs", []) for x in ("--docs", d)]
         step("risks.py", copy / repo, out)
         step("orgwiki.py", "build", copy / repo, "--scan", scan, "--out", folder, "--name", system["name"], *docs)
+    current(system, out, root, commits[system["repo"]])
     # People own this file once it exists, so a new route is reported and never added behind their back
     if not spec_file.exists():
         spec_file.write_text("# Found by discover.py. Correct it by hand if needed; it is never overwritten.\n"
@@ -52,15 +76,21 @@ def app(system, folder, out, root):
 
 def shop(system, out, root):
     """A system of services described by Compose files."""
-    with snapshot.many(root, {system["repo"]: system.get("ref", "HEAD")}) as (copy, _):
+    notes = ["--notes", root / system["notes"]] if "notes" in system else []
+
+    def draw(repo, to, *more):
+        step("svcmap.py", repo, to, *(x for f in system["compose"] for x in ("-f", f)), *more)
+
+    with snapshot.many(root, {system["repo"]: system.get("ref", "HEAD")}) as (copy, commits):
         repo = copy / system["repo"]
-        notes = ["--notes", root / system["notes"]] if "notes" in system else []
-        step("svcmap.py", repo, out, *(x for f in system["compose"] for x in ("-f", f)), *notes)
+        draw(repo, out, *notes)
         step("infer.py", repo, out)
         step("risks.py", repo, out)
         if "journeys" in system:
             only = [x for s in system.get("only", []) for x in ("--only", s)]
             step("wiki.py", repo, out, "--journeys", root / system["journeys"], *only)
+        # Notes point at lines of this version, so the scan of newer code goes without them
+        current(system, out, root, commits[system["repo"]], draw)
         step("showcase.py", out, "--repo", repo)
 
 

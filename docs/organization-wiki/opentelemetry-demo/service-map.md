@@ -1,5 +1,7 @@
 # Service map: predicted from code, not yet observed
 
+**How current is this?** Built from `a062719f84`, 2026-12-29. That includes the newest code in the local copy.
+
 Commit `a062719f84`. Solid lines: assumed needed. Dotted: the caller is expected to carry on without it.
 
 ```mermaid

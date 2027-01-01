@@ -1,6 +1,7 @@
 # Pages about our own systems list weaknesses and this repository is public, so only the public demo is committed
 *
 !.gitignore
+!README.md
 !opentelemetry-demo/
 !opentelemetry-demo/**
 !opentelemetry-demo-3.2.0/

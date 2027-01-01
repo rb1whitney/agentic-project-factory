@@ -55,6 +55,7 @@ Read it from the outside in:
 | Question | Script | Result |
 | :--- | :--- | :--- |
 | Rebuild everything | `refresh.py` | All pages below, for each system in `wiki.yaml` |
+| Is this page out of date? | `refresh.py`, using `freshness.py` | A line under each main page's title: the version it was built from, how many commits newer code has, and which risks changed. Run `git fetch` in the repository first; it compares with the local copy only |
 | What does this pull request change about the architecture? | `review.py` | New dependencies, shared tables, lost time limits and new risks, with a draft decision record |
 | Which choices does the code show, and why? | `wiki.py`, `decisions.py` | `decisions.md`; says "not recorded" when nobody wrote a reason |
 | What does this pull request change for its databases? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
