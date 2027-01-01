@@ -35,6 +35,7 @@ def app(system, folder, out, root):
         scan = copy / "scan.json"
         step("scan.py", copy / repo, scan)
         docs = [x for d in system.get("docs", []) for x in ("--docs", d)]
+        step("risks.py", copy / repo, out)
         step("orgwiki.py", "build", copy / repo, "--scan", scan, "--out", folder, "--name", system["name"], *docs)
     # People own this file once it exists, so a new route is reported and never added behind their back
     if not spec_file.exists():
@@ -56,6 +57,7 @@ def shop(system, out, root):
         notes = ["--notes", root / system["notes"]] if "notes" in system else []
         step("svcmap.py", repo, out, *(x for f in system["compose"] for x in ("-f", f)), *notes)
         step("infer.py", repo, out)
+        step("risks.py", repo, out)
         if "journeys" in system:
             only = [x for s in system.get("only", []) for x in ("--only", s)]
             step("wiki.py", repo, out, "--journeys", root / system["journeys"], *only)

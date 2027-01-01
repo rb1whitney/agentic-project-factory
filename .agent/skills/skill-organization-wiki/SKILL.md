@@ -48,6 +48,7 @@ Programs collect the facts. AI may explain them, never add to them.
 | How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |
 | Which service calls which? | `svcmap.py`, `infer.py` | `service-map.md`, `inferred.json` |
 | What does one service do, and who depends on it? | `wiki.py` | `start-here.md`, journeys and service pages |
+| What could lose money, orders or uptime? | `risks.py` | `what-could-go-wrong.md`, from code alone in seconds |
 | What is this app, its risks and its assets? | `scan.py`, `orgwiki.py` | `README.md`, `risk.md`, `assets.md`, `facts.jsonl` |
 
 `refresh.py` runs the others in the right order, so start there. Run everything from the folder that holds the
@@ -79,6 +80,8 @@ To see a finished one first, open `docs/organization-wiki/opentelemetry-demo-3.2
 - Compose is the only source for a map of many services. Kubernetes manifests are read for one app at a time.
 - Kustomize components picked in tfvars are found only in the layout `base/`, `components/`, `clouds/`, `overlays/`.
 - Crossplane patch sets and most transforms are not supported. The script stops and names the one it met.
+- `risks.py` knows seven patterns. It is a list of likely problems to check, and a clean result proves nothing.
+- `risks.py` skips time limits for a service that sets any client timeout, so it can miss a call that has none.
 - `infer.py` found 20 of 23 links seen in traffic in the OpenTelemetry demo 3.2.0. Expect it to miss some.
 
 ## References
@@ -106,4 +109,5 @@ They build two small made-up repositories, so no private code is needed.
 | `no container for <app>` | The Deployment has another name | Set `app` in `deployments.yaml` to the container name |
 | `patch ... not supported` | A Crossplane feature the reader lacks | Remove that route from `deployments.yaml` and record it under `check_by_hand` |
 | `NEW, not in deployments.yaml` | A new way to deploy appeared | Run `discover.py`, then copy the new route into `deployments.yaml` |
+| `ast-grep` not found | `risks.py` needs it | `pip install ast-grep-cli==0.51.3` |
 | `git clone failed` or bad ref | The ref is not in the local copy | Run `git fetch` in that repository, then refresh |

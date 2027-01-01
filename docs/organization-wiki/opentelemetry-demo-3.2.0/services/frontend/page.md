@@ -54,6 +54,7 @@ None found in its folder.
 
 ## Gaps
 
+- **One slow service holds up others.** No time limit is set on 16 calls to other services (add item, empty cart, place order, request, get image with headers, ...), so one that hangs holds up this service too ([src/frontend/gateways/rpc/Cart.gateway.ts:19](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/rpc/Cart.gateway.ts#L19)).
 - No specific owner. Everything unclaimed falls to @open-telemetry/demo-approvers.
 - No tests found in its folder.
 - The predicted impact has never been tested.

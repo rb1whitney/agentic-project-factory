@@ -1,0 +1,109 @@
+{
+ "first_run": {
+  "predictions_sha256": "15a2e76b88a6040d15d0b404834b56cbc02c013795c513e3c6d0b3c7806124ed",
+  "charged-no-order": {
+   "result": "wrong",
+   "wrong": [
+    "charges_after_first: expected 1, saw 0",
+    "charges_after_retry: expected 2, saw 1"
+   ],
+   "saw": {
+    "first_status": 500,
+    "first_seconds": 4.8,
+    "charges_after_first": 0,
+    "orders_after_first": 0,
+    "retry_status": 200,
+    "charges_after_retry": 1,
+    "orders_after_retry": 1
+   }
+  },
+  "late-charge": {
+   "result": "right",
+   "wrong": [],
+   "saw": {
+    "first_status": 504,
+    "first_seconds": 15.0,
+    "charges_when_told_failed": 0,
+    "orders_after_recovery": 1,
+    "charges_after_recovery": 1
+   }
+  },
+  "double-click": {
+   "result": "right",
+   "wrong": [],
+   "saw": {
+    "statuses": [
+     200,
+     200
+    ],
+    "orders": 2,
+    "charges": 2
+   }
+  },
+  "cart-not-emptied": {
+   "result": "right",
+   "wrong": [],
+   "saw": {
+    "first_status": 200,
+    "items_left_in_cart": 1,
+    "second_status": 200,
+    "charges_after_second": 2,
+    "orders_after_second": 2
+   }
+  },
+  "accounting-write-error": {
+   "result": "right",
+   "wrong": [],
+   "saw": {
+    "first_status": 200,
+    "orders_during": 0,
+    "orders_after_recovery": 0,
+    "new_order_recorded_after": 1
+   }
+  },
+  "kafka-restart": {
+   "result": "right",
+   "wrong": [],
+   "saw": {
+    "confirmed": 5,
+    "orders_recorded": 0,
+    "confirmed_after_checkout_restart": 5,
+    "orders_recorded_after_checkout_restart": 5
+   }
+  }
+ },
+ "charged_no_order_reruns": [
+  {
+   "predictions_sha256": "15a2e76b88a6040d15d0b404834b56cbc02c013795c513e3c6d0b3c7806124ed",
+   "charged-no-order": {
+    "result": "right",
+    "wrong": [],
+    "saw": {
+     "first_status": 500,
+     "first_seconds": 0.7,
+     "charges_after_first": 1,
+     "orders_after_first": 0,
+     "retry_status": 200,
+     "charges_after_retry": 2,
+     "orders_after_retry": 1
+    }
+   }
+  },
+  {
+   "predictions_sha256": "15a2e76b88a6040d15d0b404834b56cbc02c013795c513e3c6d0b3c7806124ed",
+   "charged-no-order": {
+    "result": "right",
+    "wrong": [],
+    "saw": {
+     "first_status": 500,
+     "first_seconds": 3.9,
+     "charges_after_first": 1,
+     "orders_after_first": 0,
+     "retry_status": 200,
+     "charges_after_retry": 2,
+     "orders_after_retry": 1
+    }
+   }
+  }
+ ]
+}

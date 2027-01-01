@@ -1,0 +1,23 @@
+# What could go wrong
+
+Found by reading the code, by fixed rules. Nothing was run, so treat each as likely, not proven.
+
+21 services, 216 files.
+
+## Lost money, orders or data
+
+| Risk | Service | What happens | Fix | Where |
+| --- | --- | --- | --- | --- |
+| Paid, but no order | checkout | If "ship order" fails after "charge" succeeds, the customer has paid and gets an error, and nothing gives the money back | Refund, or finish the order later, when a step after payment fails | [main.go:267](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/main.go#L267), [main.go:290](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/main.go#L290) |
+| Charged twice | checkout | Sending "charge" twice charges twice: nothing in the request marks a repeat | Send a key for each order, and charge each key once | [main.go:519](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/main.go#L519) |
+| Failed messages never retried | accounting | Messages are marked as done on a timer, even if handling them failed, so a failed one is never retried | Mark a message as done only after its work is saved | [Consumer.cs:169](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/accounting/Consumer.cs#L169) |
+| Failure nobody sees | checkout | If "empty cart" fails, nobody is told and the work carries on as if it succeeded | Retry it, or record the failure | [main.go:304](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/main.go#L304) |
+
+## Slow services that hold up others
+
+| Service | Calls with no time limit | Customer actions that need it | First place |
+| --- | --- | --- | --- |
+| frontend | 16 | 6 | [Cart.gateway.ts:19](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/frontend/gateways/rpc/Cart.gateway.ts#L19) |
+| checkout | 7 | 1 | [main.go:473](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/main.go#L473) |
+
+A clean result means these rules found nothing, not that nothing is wrong.

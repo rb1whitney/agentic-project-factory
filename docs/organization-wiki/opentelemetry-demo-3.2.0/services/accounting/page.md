@@ -51,6 +51,7 @@ Library list not readable yet.
 
 ## Gaps
 
+- **Failed messages never retried.** Messages are marked as done on a timer, even if handling them failed, so a failed one is never retried ([src/accounting/Consumer.cs:169](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/accounting/Consumer.cs#L169)).
 - No specific owner. Everything unclaimed falls to @open-telemetry/demo-approvers.
 - No health check in its deployment settings.
 

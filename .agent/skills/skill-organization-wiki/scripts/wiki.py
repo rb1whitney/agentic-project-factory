@@ -15,6 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import risks
 import svcmap
 import yaml
 
@@ -212,6 +213,7 @@ class Wiki:
         if self.map["commit"] != repo.commit:
             sys.exit(f"The map is for {self.map['commit'][:10]} but the source is {repo.commit[:10]}")
         self.outages = self.load("outages.json")
+        self.risks = (self.load("what-could-go-wrong.json") or {}).get("risks")
         self.seen = {(a, b) for a, b, _ in self.load("observed.json") or []}
         self.protos = contracts(repo)
         self.facts = {n: collect(repo, n, e, self.map, self.protos) for n, e in self.map["services"].items()}
@@ -267,6 +269,9 @@ class Wiki:
 
     def gaps(self, x):
         f, out = self.facts[x], []
+        for r in self.risks or []:
+            if r["service"] == x:
+                out.append(f"**{risks.TITLES[r['rule']]}.** {r['what']} ({self.repo.link(r['at'][0])}).")
         hit = self.tested(x)
         broken = self.pred.get(x, {}).get("shopper_actions_broken", [])
         if f["folder"] and not (f["owner"] or {}).get("specific"):
@@ -442,6 +447,13 @@ class Wiki:
         L += ["", f"Generated from commit `{self.repo.commit[:10]}`. Built by a program; notes name their author."]
         L += ["", "## Journeys", ""]
         L += [f"- [{j['name']}](journeys/{j['id']}.md)" for j in self.journeys]
+        if self.risks is not None:
+            L += ["", "## What could go wrong", ""]
+            L += [f"- **{risks.TITLES[r['rule']]}** ({self.name(r['service'], 'services/')}): {r['what']}."
+                  for r in self.risks if r["rule"] != "no-time-limit"] or ["Nothing found by the rules."]
+            L += ["", "Found by reading the code. [Fixes, places in the code and slow calls](what-could-go-wrong.md)."]
+        if (self.out / "brief.md").exists():
+            L += ["", "[What happened when it was broken on purpose](brief.md)."]
         L += ["", "## Services", "", "| Service | If it stops | Label | Gaps |", "| --- | --- | --- | --- |"]
         for x in self.pages:
             label, gaps = self.facts[x]["label"] or "none", str(len(self.gaps(x)))

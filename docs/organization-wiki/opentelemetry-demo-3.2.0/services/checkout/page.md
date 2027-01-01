@@ -76,6 +76,11 @@ From its own README, [src/checkout/README.md:3](https://github.com/open-telemetr
 
 ## Gaps
 
+- **Paid, but no order.** If "ship order" fails after "charge" succeeds, the customer has paid and gets an error, and nothing gives the money back ([src/checkout/main.go:260](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L260)).
+- **Charged twice.** Sending "charge" twice charges twice: nothing in the request marks a repeat ([src/checkout/main.go:512](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L512)).
+- **Messages lost in an outage.** Messages are sent without waiting for the queue to confirm them, so an outage loses them silently ([src/checkout/kafka/producer.go:52](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/kafka/producer.go#L52)).
+- **Failure nobody sees.** If "empty cart" fails, nobody is told and the work carries on as if it succeeded ([src/checkout/main.go:297](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L297)).
+- **One slow service holds up others.** No time limit is set on 7 calls to other services (empty cart, charge, ship order, get quote, get cart, ...), so one that hangs holds up this service too ([src/checkout/main.go:466](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L466)).
 - No specific owner. Everything unclaimed falls to @open-telemetry/demo-approvers.
 - The predicted impact has never been tested.
 

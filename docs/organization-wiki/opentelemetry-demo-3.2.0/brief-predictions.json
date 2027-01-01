@@ -1,0 +1,8 @@
+{"written_before_any_experiment": true, "release": "3.2.0", "author": "AI reading the code; it had already seen the titles of public bugs 4155, 4156 and 4157", "predictions": [
+{"id":"charged-no-order","claim":"If shipping dies after the card is charged, the shopper gets an error, the charge stands, no order is recorded, and a retry charges again.","expect":{"first_status_ok":false,"charges_after_first":1,"orders_after_first":0,"charges_after_retry":2}},
+{"id":"late-charge","claim":"If shipping hangs, the shopper is told the order failed after about 15 seconds, but checkout keeps waiting and charges the card once shipping recovers.","expect":{"first_status_ok":false,"charges_when_told_failed":0,"charges_after_recovery":1,"orders_after_recovery":1}},
+{"id":"double-click","claim":"Sending the same checkout twice at once charges twice and makes two orders.","expect":{"charges":2,"orders":2}},
+{"id":"cart-not-emptied","claim":"If the cart store refuses writes, checkout still succeeds but leaves the items in the cart, so a second checkout buys them again.","expect":{"first_status_ok":true,"items_left_in_cart":1,"charges_after_second":2}},
+{"id":"accounting-write-error","claim":"If the database refuses an order write, the shopper sees success and the order never reaches the accounts, even after the database recovers and accounting restarts.","expect":{"first_status_ok":true,"orders_after_recovery":0}},
+{"id":"kafka-restart","claim":"Orders placed after Kafka restarts are confirmed to the shopper but missing from the accounts until checkout is restarted.","expect":{"confirmed":5,"orders_recorded":0}}],
+"outages": {"flagd":"nothing breaks","otel-collector":"nothing breaks"}}
