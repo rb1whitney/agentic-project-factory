@@ -117,5 +117,29 @@ class WikiTest(unittest.TestCase):
         self.assertIn("| [ship](../services/ship/page.md) | no |", (self.out / "journeys/buy.md").read_text())
 
 
+    def test_an_image_gets_a_page_and_no_invented_prediction(self):
+        root = self.repo.root
+        (root / ".env").write_text("DB_IMAGE=postgres:19.0@sha256:abc\n")
+        row = "  db:\n    image: ${DB_IMAGE}\n    deploy:\n      resources:\n        limits:\n          memory: 80M\n"
+        with (root / "compose.yaml").open("a") as f:
+            f.write(row)
+        git = ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        for a in (["add", "."], ["commit", "-qm", "y"]):
+            subprocess.run([*git, *a], check=True, capture_output=True)
+        self.repo = wiki.Repo(root)
+        self.map["commit"] = self.repo.commit
+        self.map["services"]["db"] = {"importance": None, "src": None}
+        self.build()
+        page = self.page("db")
+        self.assertIn("| Runs on | postgres:19.0 | [compose.yaml:5]", page)
+        self.assertIn("| Memory limit | 80M |", page)
+        self.assertIn("Not worked out", page)
+        self.assertNotIn("predicted from code", page)
+        self.assertIn("- No health check", page)
+        self.assertIn("No prediction: nothing on the map calls it", self.page("front"))
+        self.assertIn("[db](services/db/page.md)", (self.out / "start-here.md").read_text())
+        self.assertEqual(wiki.broken_links(self.repo, self.out)[1], [])
+
+
 if __name__ == "__main__":
     unittest.main()

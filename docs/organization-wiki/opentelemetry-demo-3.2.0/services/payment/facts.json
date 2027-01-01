@@ -1,0 +1,50 @@
+{
+ "schema": "service-facts/1",
+ "service": "payment",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/payment",
+ "label": "critical",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-payment",
+   "at": "compose.yaml:477"
+  },
+  "memory": {
+   "text": "140M",
+   "at": "compose.yaml:487"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:504"
+  }
+ },
+ "says": {
+  "text": "This service is responsible for processing and validating payments through the application.",
+  "at": "src/payment/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "PaymentService.Charge",
+   "at": "src/payment/index.js:46"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "gcr.io/distroless/nodejs24-debian13:nonroot",
+   "at": "src/payment/Dockerfile:16"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

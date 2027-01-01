@@ -3,7 +3,8 @@
  "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
  "files": [
   "compose.yaml",
-  "compose.full.yaml"
+  "compose.full.yaml",
+  "compose.observability.yaml"
  ],
  "services": {
   "ad": {
@@ -97,6 +98,26 @@
   "kafka": {
    "importance": "low",
    "src": "src/kafka"
+  },
+  "jaeger": {
+   "importance": null,
+   "src": null
+  },
+  "grafana": {
+   "importance": null,
+   "src": null
+  },
+  "prometheus": {
+   "importance": null,
+   "src": null
+  },
+  "opensearch": {
+   "importance": null,
+   "src": "src/opensearch"
+  },
+  "opamp-server": {
+   "importance": null,
+   "src": "src/opamp-server"
   }
  },
  "connections": [
@@ -285,7 +306,7 @@
  ],
  "left_out": {
   "feature flags": 13,
-  "telemetry": 25
+  "telemetry": 32
  },
  "soft": [
   {

@@ -1,0 +1,52 @@
+{
+ "schema": "service-facts/1",
+ "service": "load-generator",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/load-generator",
+ "label": "low",
+ "needs": [
+  {
+   "from": "load-generator",
+   "to": "frontend-proxy",
+   "setting": "LOCUST_HOST",
+   "configured": "compose.yaml:445",
+   "used": null
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-load-generator",
+   "at": "compose.yaml:428"
+  },
+  "memory": {
+   "text": "1500M",
+   "at": "compose.yaml:438"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:462"
+  }
+ },
+ "says": {
+  "text": "The load generator creates simulated traffic to the demo.",
+  "at": "src/load-generator/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "base",
+   "at": "src/load-generator/Dockerfile:15"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

@@ -1,6 +1,6 @@
 # Outage test: OpenTelemetry demo 3.2.0, 31 December 2026
 
-The map was fixed before anything ran (service-map.json, sha256 b47f7ab2...). Five services were stopped one at a time.
+The map was fixed before anything ran (tested-map.json, sha256 b47f7ab2...). Five services were stopped one at a time.
 
 - 29 of 30 predictions right. Always answering "nothing breaks" would score 25. Of 6 predicted breaks, 5 happened.
 - Miss: Kafka. Predicted that orders would fail. They kept succeeding for the shopper.

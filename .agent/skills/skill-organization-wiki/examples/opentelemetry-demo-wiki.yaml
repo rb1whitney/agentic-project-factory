@@ -4,10 +4,9 @@ systems:
   - name: opentelemetry-demo-3.2.0
     repo: projects/opentelemetry-demo-3.2.0
     ref: a099e92e31106ccd7466378655365bcafbfd5ccf
-    compose: [compose.yaml, compose.full.yaml]   # the set the outage test ran against
+    compose: [compose.yaml, compose.full.yaml, compose.observability.yaml]
     notes: .agent/skills/skill-organization-wiki/examples/opentelemetry-demo-3.2.0.yaml
     journeys: .agent/skills/skill-organization-wiki/examples/opentelemetry-demo-journeys.yaml
-    only: [quote, shipping, checkout]
   - name: opentelemetry-demo
     repo: projects/opentelemetry-demo
     ref: a062719

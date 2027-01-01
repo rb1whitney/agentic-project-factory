@@ -1,0 +1,44 @@
+{
+ "schema": "service-facts/1",
+ "service": "telemetry-docs",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/telemetry-docs",
+ "label": null,
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-telemetry-docs",
+   "at": "compose.yaml:775"
+  },
+  "memory": {
+   "text": "100M",
+   "at": "compose.yaml:785"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:794"
+  }
+ },
+ "says": {
+  "text": "This service generates and hosts comprehensive documentation for the OpenTelemetry Demo's telemetry schema using [OpenTelemetry Weaver](https://github.com/open-telemetry/weaver), [MkDocs](https://www.mkdocs.org/), and [nginx with OpenTelemetry instrumentation](https://github.com/nginxinc/nginx-otel).",
+  "at": "src/telemetry-docs/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/nginxinc/nginx-unprivileged:1.31.2-alpine3.23-otel",
+   "at": "src/telemetry-docs/Dockerfile:43"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

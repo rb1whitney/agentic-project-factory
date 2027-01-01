@@ -1,0 +1,50 @@
+{
+ "schema": "service-facts/1",
+ "service": "email",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/email",
+ "label": "medium",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-email",
+   "at": "compose.yaml:221"
+  },
+  "memory": {
+   "text": "100M",
+   "at": "compose.yaml:231"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:247"
+  }
+ },
+ "says": {
+  "text": "The Email service \"sends\" an email to the customer with their order details by rendering it as a log message. It expects a JSON payload like:",
+  "at": "src/email/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "HTTP",
+   "name": "POST /send_order_confirmation",
+   "at": "src/email/email_server.rb:60"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/library/ruby:4.0.5-alpine3.22",
+   "at": "src/email/Dockerfile:14"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

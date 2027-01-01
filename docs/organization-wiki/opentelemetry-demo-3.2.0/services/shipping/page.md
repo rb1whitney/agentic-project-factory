@@ -12,7 +12,7 @@ From its own README, [src/shipping/README.md:3](https://github.com/open-telemetr
 | --- | --- |
 | If it stops | Breaks `POST /api/checkout` (predicted from code) |
 | Importance label | high |
-| Called by | [checkout](../checkout/page.md), frontend |
+| Called by | [checkout](../checkout/page.md), [frontend](../frontend/page.md) |
 | Needs | [quote](../quote/page.md) |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
@@ -25,7 +25,7 @@ From its own README, [src/shipping/README.md:3](https://github.com/open-telemetr
 
 | Endpoint | Type | Declared | Called from |
 | --- | --- | --- | --- |
-| `POST /get-quote` | HTTP | [src/shipping/src/shipping_service.rs:29](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs#L29) | [checkout](../checkout/page.md) [src/checkout/main.go:424](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L424), frontend [src/frontend/gateways/http/Shipping.gateway.ts:31](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/http/Shipping.gateway.ts#L31) |
+| `POST /get-quote` | HTTP | [src/shipping/src/shipping_service.rs:29](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs#L29) | [checkout](../checkout/page.md) [src/checkout/main.go:424](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L424), [frontend](../frontend/page.md) [src/frontend/gateways/http/Shipping.gateway.ts:31](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/http/Shipping.gateway.ts#L31) |
 | `POST /ship-order` | HTTP | [src/shipping/src/shipping_service.rs:68](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs#L68) | [checkout](../checkout/page.md) [src/checkout/main.go:561](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L561) |
 
 ## What it needs

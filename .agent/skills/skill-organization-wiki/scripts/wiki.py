@@ -148,8 +148,9 @@ def readme(repo, folder):
 
 
 def runtime(repo, name, files):
-    """Limits and health checks, with the later file winning, as Compose merges them."""
-    out = {"memory": None, "health_check": None}
+    """Image, limits and health checks, with the later file winning, as Compose merges them."""
+    out = {"image": None, "memory": None, "health_check": None}
+    env = svcmap.settings(repo.root) if ".env" in repo.files else {}
     for f in files:
         rows = repo.text(f).splitlines()
         start = next((i for i, r in enumerate(rows) if r == f"  {name}:"), None)
@@ -158,6 +159,8 @@ def runtime(repo, name, files):
         for i in range(start + 1, len(rows)):
             if re.match(r" {0,2}\S", rows[i]) and not rows[i].lstrip().startswith("#"):
                 break
+            if m := re.match(r"    image: (\S+)", rows[i]):
+                out["image"] = {"image": svcmap.expand(m[1], env).split("@")[0] or m[1], "at": f"{f}:{i + 1}"}
             if m := re.match(r"\s+memory: (\S+)", rows[i]):
                 out["memory"] = {"text": m[1], "at": f"{f}:{i + 1}"}
             if rows[i].strip() == "healthcheck:":
@@ -176,6 +179,9 @@ def collect(repo, name, entry, m, protos):
         docker = next((f for f in dockers if not GENERATED.search(f)), "")
         base |= {"says": readme(repo, folder), "offers": offers(repo, folder, protos)}
         base |= {"stack": stack(repo, folder, docker), "owner": owner(repo, folder), "tests": tests(repo, folder)}
+    else:  # a ready-made image: everything known about it is in its deployment entry
+        runs = {"built_from": None, "runs_on": base["run"]["image"], "libraries": [], "manifest": None}
+        base |= {"says": None, "offers": [], "stack": runs, "owner": None, "tests": []}
     return base
 
 
@@ -263,12 +269,10 @@ class Wiki:
         f, out = self.facts[x], []
         hit = self.tested(x)
         broken = self.pred.get(x, {}).get("shopper_actions_broken", [])
-        if not f["folder"]:
-            return out
-        if not (f["owner"] or {}).get("specific"):
+        if f["folder"] and not (f["owner"] or {}).get("specific"):
             who = ", ".join(f["owner"]["who"]) if f["owner"] else None
             out.append(f"No specific owner. {'Everything unclaimed falls to ' + who + '.' if who else ''}".strip())
-        if not f["tests"]:
+        if f["folder"] and not f["tests"]:
             out.append("No tests found in its folder.")
         if not f["run"]["health_check"]:
             out.append("No health check in its deployment settings.")
@@ -291,9 +295,22 @@ class Wiki:
 
     def impact(self, x):
         hit = self.tested(x)
+        if hit is None and x not in self.pred:
+            if any(c["used"] for c in self.facts[x]["needs"]):
+                return "No prediction: nothing on the map calls it"
+            return "Not worked out: the map leaves out telemetry and feature flag links"
         said = self.pred.get(x, {}).get("shopper_actions_broken", [])
         say = ", ".join(f"`{a}`" for a in (said if hit is None else hit)) or "no shopper action"
         return f"Breaks {say} ({'predicted from code' if hit is None else 'seen in an outage test'})"
+
+    def libraries_and_tests(self, f):
+        st, link = f["stack"], self.repo.link
+        count = f"{len(st['libraries'])} direct libraries read from " + link(st["manifest"]) if st["manifest"] else ""
+        L = ["", f"{count or 'Library list not readable yet'}.", ""]
+        if st["libraries"]:
+            L += ["<details><summary>Libraries</summary>", ""]
+            L += [*[f"- {b['name']} {b['version']}" for b in st["libraries"]], "", "</details>", ""]
+        return [*L, "## Tests", "", *([f"- {link(t)}" for t in f["tests"]] or ["None found in its folder."]), ""]
 
     def service(self, x):
         f, link, notes = self.facts[x], self.repo.link, self.notes(x)
@@ -306,10 +323,12 @@ class Wiki:
         who = f["owner"]
         L += ["## At a glance", "", "| | |", "| --- | --- |", f"| If it stops | {self.impact(x)} |"]
         L += [f"| Importance label | {f['label'] or 'none'} |"]
-        L += [f"| Called by | {', '.join(self.name(c['from'], '../') for c in self.callers(x)) or 'nothing'} |"]
-        L += [f"| Needs | {', '.join(self.name(c['to'], '../') for c in f['needs'] if c['used']) or 'nothing'} |"]
+        callers = ", ".join(self.name(c["from"], "../") for c in self.callers(x))
+        needs = ", ".join(self.name(c["to"], "../") for c in f["needs"] if c["used"])
+        L += [f"| Called by | {callers or 'nothing on the map'} |", f"| Needs | {needs or 'nothing on the map'} |"]
         kind = "" if who and who["specific"] else " (shared default, nobody specific)"
-        L += [f"| Owner | {', '.join(who['who']) + kind + ', ' + link(who['at']) if who else 'none found'} |"]
+        nobody = "none found" if f["folder"] else "not ours: a ready-made image"
+        L += [f"| Owner | {', '.join(who['who']) + kind + ', ' + link(who['at']) if who else nobody} |"]
         L += [f"| Who to call | {notes.get('contact') or 'not filled in'} |", ""]
 
         L += ["## How a journey reaches it", ""]
@@ -330,7 +349,7 @@ class Wiki:
                 by = [f"{self.name(n, '../')} {link(u['at'])}" for n, u in callers if u["offer"] == o["name"]]
                 L.append(f"| `{o['name']}` | {o['kind']} | {link(o['at'])} | {', '.join(by) or 'no caller found'} |")
         else:
-            L += ["No endpoint found by the scanner."]
+            L += ["No endpoint found by the scanner." if f["folder"] else "Not known: its source is not here."]
 
         L += ["", "## What it needs", ""]
         if f["needs"]:
@@ -359,11 +378,11 @@ class Wiki:
             ("Memory limit", f["run"]["memory"], "text"),
             ("Health check", f["run"]["health_check"], "text"),
         ):
-            L.append(f"| {label} | {v[key] if v else 'not found'} | {link(v['at']) if v else ''} |")
-        count = f"{len(st['libraries'])} direct libraries read from " + link(st["manifest"]) if st["manifest"] else ""
-        L += ["", f"{count or 'Library list not readable yet'}.", "", "<details><summary>Libraries</summary>", ""]
-        L += [*[f"- {b['name']} {b['version']}" for b in st["libraries"]], "", "</details>", ""]
-        L += ["## Tests", "", *([f"- {link(t)}" for t in f["tests"]] or ["None found in its folder."]), ""]
+            L.append(f"| {label} | {v[key] if v else 'not found'} | {link(v['at']) if v else '-'} |")
+        if f["folder"]:
+            L += self.libraries_and_tests(f)
+        else:
+            L += ["", "A ready-made image, so there is no source, library list or test to read here.", ""]
         L += ["## Gaps", "", *([f"- {g}" for g in self.gaps(x)] or ["None found by these checks."]), ""]
         L += ["## Notes", "", "From [notes.yaml](notes.yaml), which the generator never changes.", ""]
         for n in notes.get("notes") or []:
@@ -437,7 +456,7 @@ class Wiki:
         unknown = set(only) - set(self.facts)
         if unknown:
             sys.exit(f"Not on the map: {', '.join(sorted(unknown))}")
-        self.pages = [x for x in self.facts if (not only or x in only) and self.facts[x]["folder"]]
+        self.pages = [x for x in self.facts if not only or x in only]
         for x in self.pages:
             self.service(x)
         for j in self.journeys:

@@ -34,16 +34,16 @@ flowchart LR
 | Service | Needed for this journey? | How we know | Importance label |
 | --- | --- | --- | --- |
 | [checkout](../services/checkout/page.md) | yes | predicted from code | critical |
-| cart | yes | predicted from code | high |
-| currency | yes | predicted from code | high |
-| payment | yes | stopped it and watched | critical |
-| product-catalog | yes | predicted from code | high |
+| [cart](../services/cart/page.md) | yes | predicted from code | high |
+| [currency](../services/currency/page.md) | yes | predicted from code | high |
+| [payment](../services/payment/page.md) | yes | stopped it and watched | critical |
+| [product-catalog](../services/product-catalog/page.md) | yes | predicted from code | high |
 | [shipping](../services/shipping/page.md) | yes | predicted from code | high |
-| valkey-cart | yes | stopped it and watched | none |
-| astronomy-db | yes | predicted from code | none |
+| [valkey-cart](../services/valkey-cart/page.md) | yes | stopped it and watched | none |
+| [astronomy-db](../services/astronomy-db/page.md) | yes | predicted from code | none |
 | [quote](../services/quote/page.md) | yes | stopped it and watched | low |
-| email | no | stopped it and watched | medium |
-| kafka | no | stopped it and watched | low |
+| [email](../services/email/page.md) | no | stopped it and watched | medium |
+| [kafka](../services/kafka/page.md) | no | stopped it and watched | low |
 
 ## Worth a second look
 

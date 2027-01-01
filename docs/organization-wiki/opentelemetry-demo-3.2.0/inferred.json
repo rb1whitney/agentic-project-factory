@@ -10,6 +10,13 @@
   },
   {
    "from": "cart",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/cart/src/Program.cs:99"
+   }
+  },
+  {
+   "from": "cart",
    "to": "valkey-cart",
    "evidence": {
     "setting": "src/cart/src/Program.cs:25"
@@ -170,9 +177,23 @@
   },
   {
    "from": "frontend-proxy",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/frontend-proxy/envoy.tmpl.yaml:291"
+   }
+  },
+  {
+   "from": "frontend-proxy",
    "to": "telemetry-docs",
    "evidence": {
     "setting": "src/frontend-proxy/envoy.tmpl.yaml:304"
+   }
+  },
+  {
+   "from": "product-catalog",
+   "to": "opamp-server",
+   "evidence": {
+    "setting": "src/product-catalog/opamp.go:23"
    }
   },
   {

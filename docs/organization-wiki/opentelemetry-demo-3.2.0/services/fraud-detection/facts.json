@@ -1,0 +1,52 @@
+{
+ "schema": "service-facts/1",
+ "service": "fraud-detection",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/fraud-detection",
+ "label": "low",
+ "needs": [
+  {
+   "from": "fraud-detection",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:70",
+   "used": "src/fraud-detection/src/main/kotlin/frauddetection/main.kt:53"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-fraud-detection",
+   "at": "compose.full.yaml:53"
+  },
+  "memory": {
+   "text": "300M",
+   "at": "compose.full.yaml:65"
+  },
+  "health_check": null
+ },
+ "says": {
+  "text": "This service receives new orders by a Kafka topic and returns cases which are suspected of fraud.",
+  "at": "src/fraud-detection/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "gcr.io/distroless/java17-debian12:nonroot",
+   "at": "src/fraud-detection/Dockerfile:26"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/fraud-detection/src/test/java/frauddetection/OrderMetricsTest.java",
+  "src/fraud-detection/src/test/kotlin/frauddetection/MainTest.kt"
+ ]
+}

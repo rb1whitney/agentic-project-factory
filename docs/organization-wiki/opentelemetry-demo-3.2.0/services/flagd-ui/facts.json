@@ -1,0 +1,56 @@
+{
+ "schema": "service-facts/1",
+ "service": "flagd-ui",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/flagd-ui",
+ "label": "low",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-flagd-ui",
+   "at": "compose.yaml:736"
+  },
+  "memory": {
+   "text": "200M",
+   "at": "compose.yaml:746"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:759"
+  }
+ },
+ "says": {
+  "text": "This application provides a user interface for configuring the feature flags of the flagd service.",
+  "at": "src/flagd-ui/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/debian:trixie-20261123-slim",
+   "at": "src/flagd-ui/Dockerfile:86"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/flagd-ui/config/test.exs",
+  "src/flagd-ui/test/flagd_ui/scheduler_test.exs",
+  "src/flagd-ui/test/flagd_ui/storage_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/controllers/error_html_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/controllers/error_json_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/controllers/feature_controller_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/controllers/page_controller_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/live/navbar_test.exs",
+  "src/flagd-ui/test/flagd_ui_web/live/scheduler_test.exs",
+  "src/flagd-ui/test/support/conn_case.ex",
+  "src/flagd-ui/test/test_helper.exs"
+ ]
+}

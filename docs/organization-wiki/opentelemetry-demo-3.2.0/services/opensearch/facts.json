@@ -1,0 +1,41 @@
+{
+ "schema": "service-facts/1",
+ "service": "opensearch",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/opensearch",
+ "label": null,
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-opensearch",
+   "at": "compose.observability.yaml:95"
+  },
+  "memory": {
+   "text": "1G",
+   "at": "compose.observability.yaml:105"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.observability.yaml:127"
+  }
+ },
+ "says": null,
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/opensearchproject/opensearch:3.10.1",
+   "at": "src/opensearch/Dockerfile:5"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

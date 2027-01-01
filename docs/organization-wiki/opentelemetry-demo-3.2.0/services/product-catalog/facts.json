@@ -1,0 +1,185 @@
+{
+ "schema": "service-facts/1",
+ "service": "product-catalog",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/product-catalog",
+ "label": "high",
+ "needs": [
+  {
+   "from": "product-catalog",
+   "to": "astronomy-db",
+   "setting": "DB_CONNECTION_STRING",
+   "configured": "compose.yaml:557",
+   "used": "src/product-catalog/main.go:67"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-product-catalog",
+   "at": "compose.yaml:531"
+  },
+  "memory": {
+   "text": "20M",
+   "at": "compose.yaml:541"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:558"
+  }
+ },
+ "says": {
+  "text": "When this service is run the output should be similar to the following",
+  "at": "src/product-catalog/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "ProductCatalogService.GetProduct",
+   "at": "src/product-catalog/main.go:200"
+  },
+  {
+   "kind": "gRPC",
+   "name": "ProductCatalogService.ListProducts",
+   "at": "src/product-catalog/main.go:200"
+  },
+  {
+   "kind": "gRPC",
+   "name": "ProductCatalogService.SearchProducts",
+   "at": "src/product-catalog/main.go:200"
+  }
+ ],
+ "stack": {
+  "built_from": {
+   "text": "Go 1.26.0",
+   "at": "src/product-catalog/go.mod:3"
+  },
+  "runs_on": {
+   "image": "gcr.io/distroless/static-debian12:nonroot",
+   "at": "src/product-catalog/Dockerfile:24"
+  },
+  "libraries": [
+   {
+    "name": "github.com/XSAM/otelsql",
+    "version": "0.44.0",
+    "at": "src/product-catalog/go.mod:6"
+   },
+   {
+    "name": "github.com/lib/pq",
+    "version": "1.12.3",
+    "at": "src/product-catalog/go.mod:7"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk",
+    "version": "1.20.0",
+    "at": "src/product-catalog/go.mod:8"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/hooks/open-telemetry",
+    "version": "0.3.8",
+    "at": "src/product-catalog/go.mod:9"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/providers/flagd",
+    "version": "0.8.1",
+    "at": "src/product-catalog/go.mod:10"
+   },
+   {
+    "name": "github.com/open-feature/go-sdk-contrib/providers/ofrep",
+    "version": "0.1.7",
+    "at": "src/product-catalog/go.mod:11"
+   },
+   {
+    "name": "github.com/open-telemetry/opamp-go",
+    "version": "0.25.0",
+    "at": "src/product-catalog/go.mod:12"
+   },
+   {
+    "name": "go.opentelemetry.io/contrib/bridges/otelslog",
+    "version": "0.21.0",
+    "at": "src/product-catalog/go.mod:13"
+   },
+   {
+    "name": "go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc",
+    "version": "0.72.0",
+    "at": "src/product-catalog/go.mod:14"
+   },
+   {
+    "name": "go.opentelemetry.io/contrib/instrumentation/runtime",
+    "version": "0.72.0",
+    "at": "src/product-catalog/go.mod:15"
+   },
+   {
+    "name": "go.opentelemetry.io/otel",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:16"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp",
+    "version": "0.24.0",
+    "at": "src/product-catalog/go.mod:17"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:18"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:19"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/log/global",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:20"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/metric",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:21"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/sdk",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:22"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/sdk/log",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:23"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/sdk/metric",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:24"
+   },
+   {
+    "name": "go.opentelemetry.io/otel/trace",
+    "version": "1.48.0",
+    "at": "src/product-catalog/go.mod:25"
+   },
+   {
+    "name": "google.golang.org/grpc",
+    "version": "1.85.0",
+    "at": "src/product-catalog/go.mod:26"
+   },
+   {
+    "name": "google.golang.org/protobuf",
+    "version": "1.36.12",
+    "at": "src/product-catalog/go.mod:27"
+   }
+  ],
+  "manifest": "src/product-catalog/go.mod"
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/product-catalog/main_test.go",
+  "src/product-catalog/opamp_test.go"
+ ]
+}

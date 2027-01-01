@@ -6,6 +6,10 @@
  "label": "low",
  "needs": [],
  "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-quote",
+   "at": "compose.yaml:578"
+  },
   "memory": {
    "text": "40M",
    "at": "compose.yaml:588"

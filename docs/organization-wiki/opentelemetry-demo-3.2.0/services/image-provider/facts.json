@@ -1,0 +1,41 @@
+{
+ "schema": "service-facts/1",
+ "service": "image-provider",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/image-provider",
+ "label": "low",
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-image-provider",
+   "at": "compose.yaml:395"
+  },
+  "memory": {
+   "text": "120M",
+   "at": "compose.yaml:405"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:415"
+  }
+ },
+ "says": null,
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/nginxinc/nginx-unprivileged:1.29.3-alpine3.22-otel",
+   "at": "src/image-provider/Dockerfile:4"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": []
+}

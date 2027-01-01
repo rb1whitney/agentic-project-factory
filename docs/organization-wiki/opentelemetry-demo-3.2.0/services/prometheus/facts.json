@@ -1,0 +1,32 @@
+{
+ "schema": "service-facts/1",
+ "service": "prometheus",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": null,
+ "label": null,
+ "needs": [],
+ "run": {
+  "image": {
+   "image": "quay.io/prometheus/prometheus:v3.16.0",
+   "at": "compose.observability.yaml:66"
+  },
+  "memory": {
+   "text": "200M",
+   "at": "compose.observability.yaml:83"
+  },
+  "health_check": null
+ },
+ "says": null,
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "quay.io/prometheus/prometheus:v3.16.0",
+   "at": "compose.observability.yaml:66"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": null,
+ "tests": []
+}

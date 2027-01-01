@@ -56,6 +56,10 @@
   }
  ],
  "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-checkout",
+   "at": "compose.yaml:119"
+  },
   "memory": {
    "text": "20M",
    "at": "compose.yaml:129"

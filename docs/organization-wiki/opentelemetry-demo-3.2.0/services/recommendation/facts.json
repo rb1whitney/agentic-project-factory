@@ -1,0 +1,60 @@
+{
+ "schema": "service-facts/1",
+ "service": "recommendation",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/recommendation",
+ "label": "medium",
+ "needs": [
+  {
+   "from": "recommendation",
+   "to": "product-catalog",
+   "setting": "PRODUCT_CATALOG_ADDR",
+   "configured": "compose.yaml:631",
+   "used": "src/recommendation/src/main/resources/application.yaml:13"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-recommendation",
+   "at": "compose.yaml:615"
+  },
+  "memory": {
+   "text": "500M",
+   "at": "compose.yaml:625"
+  },
+  "health_check": {
+   "text": "yes",
+   "at": "compose.yaml:644"
+  }
+ },
+ "says": {
+  "text": "This service provides recommendations for other products based on the currently selected product.",
+  "at": "src/recommendation/README.md:3"
+ },
+ "offers": [
+  {
+   "kind": "gRPC",
+   "name": "RecommendationService.ListRecommendations",
+   "at": "src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:37"
+  }
+ ],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "docker.io/library/eclipse-temurin:24.0.2_12-jre",
+   "at": "src/recommendation/Dockerfile:20"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/recommendation/src/test/java/oteldemo/recommendation/RecommendationServiceTests.java"
+ ]
+}

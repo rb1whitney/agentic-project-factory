@@ -1,0 +1,60 @@
+{
+ "schema": "service-facts/1",
+ "service": "accounting",
+ "commit": "a099e92e31106ccd7466378655365bcafbfd5ccf",
+ "folder": "src/accounting",
+ "label": "low",
+ "needs": [
+  {
+   "from": "accounting",
+   "to": "kafka",
+   "setting": "KAFKA_ADDR",
+   "configured": "compose.full.yaml:26",
+   "used": "src/accounting/Consumer.cs:42"
+  },
+  {
+   "from": "accounting",
+   "to": "astronomy-db",
+   "setting": "DB_CONNECTION_STRING",
+   "configured": "compose.full.yaml:38",
+   "used": "src/accounting/Consumer.cs:22"
+  }
+ ],
+ "run": {
+  "image": {
+   "image": "ghcr.io/open-telemetry/demo:latest-accounting",
+   "at": "compose.full.yaml:13"
+  },
+  "memory": {
+   "text": "250M",
+   "at": "compose.full.yaml:23"
+  },
+  "health_check": null
+ },
+ "says": {
+  "text": "This service consumes new orders from a Kafka topic.",
+  "at": "src/accounting/README.md:3"
+ },
+ "offers": [],
+ "stack": {
+  "built_from": null,
+  "runs_on": {
+   "image": "mcr.microsoft.com/dotnet/aspnet:11.0.1",
+   "at": "src/accounting/Dockerfile:36"
+  },
+  "libraries": [],
+  "manifest": null
+ },
+ "owner": {
+  "who": [
+   "@open-telemetry/demo-approvers"
+  ],
+  "specific": false,
+  "at": ".github/CODEOWNERS:5"
+ },
+ "tests": [
+  "src/accounting/tests/Accounting.Tests.csproj",
+  "src/accounting/tests/ConsumerTests.cs",
+  "src/accounting/tests/packages.lock.json"
+ ]
+}
