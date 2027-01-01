@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-{{hash}}'">
+<title>{{title}}</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f7f5; --card: #fff; --ink: #1b2420; --soft: #59665f; --line: #d5dcd7;
+  --accent: #0b6b53; --bad: #b3361f; --warn: #8a5a00; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121715; --card: #1b2220; --ink: #e8eeea; --soft: #9daaa3;
+  --line: #34403a; --accent: #5cc9a7; --bad: #ff8a70; --warn: #e5b454; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 1180px; margin: auto; padding: 32px 20px 64px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; } h2 { font-size: 20px; margin: 40px 0 10px; }
+p { margin: 0 0 12px; max-width: 75ch; } .soft { color: var(--soft); }
+.cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+label { font-weight: 600; } form { display: flex; gap: 8px; margin: 6px 0 10px; }
+input { flex: 1; min-width: 0; font: inherit; padding: 10px 12px; border: 1px solid var(--soft); border-radius: 6px;
+  background: var(--card); color: inherit; }
+button { font: inherit; cursor: pointer; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px;
+  background: var(--card); color: inherit; }
+form button { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; } .chips button { font-size: 14px; }
+.legend { margin-top: 10px; } .scroll { overflow-x: auto; } svg { display: block; min-width: 600px; width: 100%; height: auto; }
+.node { cursor: pointer; } .node rect { fill: var(--card); stroke: var(--soft); } .node text { fill: var(--ink); font-size: 13px; }
+.edge { fill: none; stroke: var(--line); stroke-width: 1.5; } .edge.hit { stroke: var(--bad); stroke-width: 2.5; }
+.node.hit rect { stroke: var(--bad); stroke-width: 2.5; } .linked .edge.hit, .linked .node.hit rect { stroke: var(--warn); stroke-dasharray: 5 3; }
+.node.picked rect { stroke: var(--accent); stroke-width: 3; } .node.down rect { fill: var(--bad); stroke: var(--bad); }
+.node.down text { fill: var(--bg); font-weight: 600; } .dim { opacity: .35; }
+#answer h3 { margin: 0 0 8px; font-size: 18px; } #answer ul { list-style: none; margin: 0 0 16px; padding: 0; }
+#answer li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.basis { font-size: 13px; font-weight: 600; margin-right: 6px; color: var(--accent); }
+.basis.predicted, .basis.configured { color: var(--warn); } .basis.unknown { color: var(--soft); }
+a { color: var(--accent); } .at { font-size: 13px; display: block; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text-align: left; padding: 8px 10px;
+  border-top: 1px solid var(--line); vertical-align: top; } th { border-top: 0; color: var(--soft); }
+td button { padding: 2px 8px; white-space: nowrap; } td.num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<p id="says"></p>
+<p class="soft" id="counts"></p>
+<label for="q">Ask about a service</label>
+<form id="form"><input id="q" autocomplete="off"><button>Ask</button></form>
+<div class="chips" id="chips"></div>
+<div class="cols">
+  <div><section class="card scroll" aria-label="Service map"><svg id="map" role="group"></svg></section>
+  <p class="soft legend">Select a service to see what depends on it. Arrows point from a service to what it uses. Solid red: a customer action breaks. Dashed amber: linked, but no customer action is known to break.</p>
+  <p class="soft" id="off"></p></div>
+  <section class="card" id="answer" aria-live="polite"></section>
+</div>
+<h2>Ask the team first</h2>
+<p>These affect customers, and nobody wrote down whether they were deliberate.</p>
+<ol id="questions"></ol>
+<h2>Every service</h2>
+<div class="card scroll"><table><thead><tr><th>Service</th><th>What it is</th><th>Customer actions that stop with it</th>
+<th>Risks</th><th>Health check</th><th>Test files</th><th>Owner</th></tr></thead><tbody id="board"></tbody></table></div>
+<p class="soft" id="foot"></p>
+</main>
+<script type="application/json" id="data">{{data}}</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text;
+  if (cls) e.className = cls; return e; };
+const svg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const LABEL = D.labels;
+
+// showcase.py ask() does the same; change both together
+function ask(question) {
+  let left = question.toLowerCase(); const found = [];
+  for (const name of D.services) {
+    const m = new RegExp(D.match[name]).exec(left);
+    if (m) { found.push([m.index, name]);
+      left = left.slice(0, m.index) + "#".repeat(m[0].length) + left.slice(m.index + m[0].length); }
+  }
+  const hit = D.intents.find(([, p]) => new RegExp(p).test(left)), intent = hit ? hit[0] : "about";
+  if (found.length) return found.sort((a, b) => a[0] - b[0]).map(([, n]) => D.answers[n][intent]);
+  return [new RegExp(D.general).test(left) ? D.all_risks : D.unknown];
+}
+
+function cite(at) {
+  const [, file, line] = /^([^]*?)(?::(\d+))?$/.exec(at);
+  if (!D.source || file.split("/").some(p => p === ".." || p === ".")) return el("span", at, "at");
+  const a = el("a", at, "at"); a.href = D.source + file.split("/").map(encodeURIComponent).join("/") + (line ? "#L" + line : "");
+  a.target = "_blank"; a.rel = "noopener noreferrer"; return a;
+}
+
+function show(answers) {
+  const box = $("answer"); box.replaceChildren();
+  for (const a of answers) {
+    box.append(el("h3", a.title)); const ul = el("ul");
+    for (const r of a.rows) { const li = el("li"); li.append(el("span", LABEL[r.basis], "basis " + r.basis), r.text);
+      r.at.slice(0, 3).forEach(x => li.append(cite(x))); ul.append(li); }
+    box.append(ul);
+  }
+  paint(answers);
+}
+
+function paint(answers) {
+  const down = new Set(answers.map(a => a.service).filter(Boolean));
+  const hit = new Set(answers.flatMap(a => a.hit || [])), stops = answers.some(a => a.hit);
+  if (D.links.length) $("map").classList.toggle("linked", !answers.some(a => a.broken && a.broken.length));
+  document.querySelectorAll(".node").forEach(n => { const s = n.dataset.name;
+    n.classList.toggle("down", stops && down.has(s)); n.classList.toggle("picked", !stops && down.has(s)); n.classList.toggle("hit", hit.has(s) && !down.has(s));
+    n.classList.toggle("dim", stops && !down.has(s) && !hit.has(s)); });
+  document.querySelectorAll(".edge").forEach(e => e.classList.toggle("hit",
+    hit.has(e.dataset.a) && (hit.has(e.dataset.b) || down.has(e.dataset.b))));
+}
+
+const go = q => { $("q").value = q; show(ask(q)); };
+
+function draw() {
+  if (!D.links.length) { $("map").replaceWith(el("p", "No link between services was confirmed in code, so there is no map to draw.")); return; }
+  const W = 128, H = 30, columns = [];
+  for (const [n, d] of Object.entries(D.layers)) (columns[d] = columns[d] || []).push(n);
+  for (let i = 0; i < columns.length; i++) columns[i] = columns[i] || [];
+  const tall = Math.max(...columns.map(c => c.length)) * 52 + 10, gap = 176, at = Object.create(null);
+  columns.forEach((c, x) => c.forEach((n, y) => at[n] = [8 + x * gap, (tall / (c.length + 1)) * (y + 1) - H / 2]));
+  const map = $("map"); map.setAttribute("viewBox", `0 0 ${(columns.length - 1) * gap + W + 16} ${tall}`);
+  const defs = svg("defs", {}), tip = svg("marker", {id: "tip", viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 8,
+    markerHeight: 8, markerUnits: "userSpaceOnUse", orient: "auto"});
+  tip.append(svg("path", {d: "M0 0L8 4L0 8z", fill: "context-stroke"})); defs.append(tip); map.append(defs);
+  for (const [a, b] of D.links) {
+    const [x1, y1] = at[a], [x2, y2] = at[b], s = x1 + W, m = (s + x2) / 2;
+    const e = svg("path", {class: "edge", "marker-end": "url(#tip)",
+      d: `M${s} ${y1 + H / 2}C${m} ${y1 + H / 2} ${m} ${y2 + H / 2} ${x2} ${y2 + H / 2}`});
+    e.dataset.a = a; e.dataset.b = b; map.append(e);
+  }
+  for (const n in at) {
+    const g = svg("g", {class: "node", tabindex: 0, role: "button", "aria-label": `What breaks if ${n} stops`,
+      transform: `translate(${at[n]})`}), t = svg("text", {x: W / 2, y: 20, "text-anchor": "middle"});
+    t.textContent = n.length > 17 ? n.slice(0, 16) + "\u2026" : n; g.dataset.name = n;
+    const full = svg("title", {}); full.textContent = n; g.append(full, svg("rect", {width: W, height: H, rx: 5}), t);
+    const pick = () => go(`What breaks if ${n} stops?`); g.addEventListener("click", pick);
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    map.append(g);
+  }
+}
+
+$("title").textContent = D.title; $("says").textContent = D.says;
+$("counts").textContent = `${D.board.length} services, ${D.links.length} links confirmed in code, ${D.actions} customer actions, ` +
+  `${D.all_risks.rows.filter(r => r.basis !== "unknown").length} risks found. ${D.tested.length} outages tested.`;
+$("foot").textContent = `Built by a program from commit ${D.commit.slice(0, 10)}. It shows what the code says, not what is running now. It lists weaknesses, so check who may see it before you share it.`;
+draw();
+const first = D.tested.find(n => D.answers[n].breaks.broken.length) || D.board[0].name;
+const quiet = D.tested.find(n => !D.answers[n].breaks.broken.length && D.answers[n].breaks.surprise);
+const off = D.board.map(b => b.name).filter(n => !(n in D.layers));
+if (off.length) $("off").textContent = `Not on the map, because no link was confirmed in code: ${off.sort().join(", ")}.`;
+const main = D.board.find(b => b.risks) || D.board[0];
+for (const q of [`What breaks if ${first} stops?`, quiet && `What breaks if ${quiet} stops?`, `What does ${main.name} use?`,
+  `What uses ${first}?`, `Who owns ${main.name}?`, "What could go wrong?"].filter(Boolean)) {
+  const b = el("button", q); b.type = "button"; b.addEventListener("click", () => go(q)); $("chips").append(b);
+}
+for (const q of D.questions) { const li = el("li", `${q.service}: ${q.text}. Was this deliberate?`);
+  q.at.forEach(x => li.append(cite(x))); $("questions").append(li); }
+for (const b of D.board) {
+  const tr = el("tr"), name = el("td"), pick = el("button", b.name); pick.type = "button";
+  pick.addEventListener("click", () => { go(`Tell me about ${b.name}`); $("q").scrollIntoView({block: "start"}); });
+  name.append(pick); tr.append(name, el("td", b.is),
+    el("td", b.stops === null ? "Unknown" : `${b.stops} (${LABEL[b.basis].toLowerCase()})`),
+    el("td", b.risks, "num"), el("td", b.health ? "Yes" : "None found"),
+    el("td", b.own_code ? b.tests || "None found" : "Ready-made image", "num"), el("td", b.owner)); $("board").append(tr);
+}
+$("form").addEventListener("submit", e => { e.preventDefault(); show(ask($("q").value)); });
+go(`What breaks if ${quiet || first} stops?`);
+</script>
+</body>
+</html>

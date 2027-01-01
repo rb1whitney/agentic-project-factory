@@ -61,6 +61,7 @@ def shop(system, out, root):
         if "journeys" in system:
             only = [x for s in system.get("only", []) for x in ("--only", s)]
             step("wiki.py", repo, out, "--journeys", root / system["journeys"], *only)
+        step("showcase.py", out, "--repo", repo)
 
 
 def main():
@@ -85,7 +86,7 @@ def main():
             shop(system, out, root) if "compose" in system else app(system, folder, out, root)
         except (RuntimeError, SystemExit, KeyError) as error:
             failed.append(system["name"])
-            print(f"  FAILED, older pages kept: {error}")
+            print(f"  FAILED, so some of its pages may be older than others: {error}")
     step("connections.py", folder)
     if failed:
         sys.exit(f"{len(failed)} of {len(systems)} failed: {', '.join(failed)}")

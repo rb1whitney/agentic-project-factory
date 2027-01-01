@@ -207,6 +207,8 @@ class Wiki:
     def __init__(self, repo, out, journeys):
         self.repo, self.out, self.journeys = repo, out, journeys
         self.map = json.loads((out / "service-map.json").read_text())
+        for name in self.map["services"]:
+            svcmap.check_name(name)
         if self.map["commit"] != repo.commit:
             sys.exit(f"The map is for {self.map['commit'][:10]} but the source is {repo.commit[:10]}")
         self.outages = self.load("outages.json")

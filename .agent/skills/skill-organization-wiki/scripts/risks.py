@@ -16,6 +16,8 @@ import sys
 import time
 from pathlib import Path
 
+import svcmap
+
 KINDS = {  # language: (functions, calls)
     "go": (["function_declaration", "method_declaration"], ["call_expression"]),
     "java": (["method_declaration", "constructor_declaration"], ["method_invocation"]),
@@ -486,12 +488,12 @@ def main():
     def git(*a):
         return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.strip()
 
-    commit, origin = git("rev-parse", "HEAD"), git("remote", "get-url", "origin").removesuffix(".git")
+    commit, origin = git("rev-parse", "HEAD"), svcmap.web(git("remote", "get-url", "origin"))
 
     def link(at):
         f, _, n = at.rpartition(":")
         return (
-            f"[{f.split('/')[-1]}:{n}]({origin}/blob/{commit}/{f}#L{n})" if origin.startswith("https://") else f"`{at}`"
+            f"[{f.split('/')[-1]}:{n}]({origin}/blob/{commit}/{f}#L{n})" if origin else f"`{at}`"
         )
 
     (out / "what-could-go-wrong.json").write_text(json.dumps({"commit": commit, "risks": risks}, indent=1) + "\n")

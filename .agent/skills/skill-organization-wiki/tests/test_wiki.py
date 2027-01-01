@@ -57,6 +57,18 @@ class WikiTest(unittest.TestCase):
     def page(self, x):
         return (self.out / "services" / x / "page.md").read_text()
 
+    def test_service_name_in_an_old_map_cannot_write_to_another_folder(self):
+        away = Path(self.tmp.name) / "away"
+        for name in ("../../away", str(away)):
+            (self.out / "services").mkdir(exist_ok=True)
+            self.map["services"] = {name: {"importance": "low", "src": "src/ship"}}
+            self.map |= {"connections": [], "predictions": [], "actions": []}
+            self.journeys = []
+            with self.subTest(name), self.assertRaises(SystemExit) as stop:
+                self.build()
+            self.assertFalse(away.exists(), name)
+            self.assertIn("is not a service name", str(stop.exception))
+
     def test_offers_ignore_generated_code_and_cite_the_exact_line(self):
         w = self.build()
         got = [(o["name"], o["at"]) for o in w.facts["ship"]["offers"]]

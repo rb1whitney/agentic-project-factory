@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -40,11 +41,27 @@ def expand(text, env):
     return re.sub(r"\$\{(\w+)(?::-([^}]*))?\}", lambda m: env.get(m.group(1)) or m.group(2) or "", str(text))
 
 
+def check_name(name):
+    """Service names become folder names, and the repository being read is not trusted, so a name may not be a path."""
+    if not re.fullmatch(r"[A-Za-z0-9_][\w.-]*", str(name), re.A):
+        sys.exit(f"stopped: {str(name)[:80]!r} is not a service name")
+    return name
+
+
+def web(address):
+    """A git address as a web page, or nothing if it is not one. A login or token in it must never reach a page."""
+    url = urlsplit(re.sub(r"^git@([^:/]+):", r"https://\1/", address.strip()))
+    if url.scheme != "https" or not url.hostname:
+        return ""
+    return f"https://{url.hostname}{f':{url.port}' if url.port else ''}{url.path}".rstrip("/").removesuffix(".git")
+
+
 def services(repo, files, env):
     out = {}
     for f in files:
         rows = (repo / f).read_text().splitlines()
         for name, s in (yaml.safe_load("\n".join(rows)).get("services") or {}).items():
+            check_name(name)
             start = next(i for i, x in enumerate(rows) if x == f"  {name}:")
             later = range(start + 1, len(rows))
             end = next((i for i in later if re.match(r"  \S|\S", rows[i]) and rows[i][2:3] != "#"), len(rows))
