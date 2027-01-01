@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wiki demo: did it get better?</title>
+<meta name="claude:search" content="A walkthrough of the organization wiki run on the public OpenTelemetry demo shop. Shows predictions scored against real outage tests, the lost orders found, a live service map to click, and a plain before and after comparison.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f6e9e4);--card:light-dark(#fff6f3,#2a201c);--teal:light-dark(#0d7680,#5cc3cc);--red:light-dark(#990f3d,#ff8fab);--line:light-dark(#dcb9af,#57443c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Libre Franklin',system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:36px 20px 60px}h1{font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:800;margin:0 0 16px;max-width:900px}h2{font-size:28px;line-height:1.15;margin:56px 0 10px}p,li{max-width:70ch}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px;align-items:start}.card{background:var(--card);padding:20px}.big{font-size:54px;font-weight:800;line-height:1;color:var(--teal)}.bad{color:var(--red)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:9px 8px;border-bottom:1px solid var(--line)}
+.grid td,.grid th{text-align:center;font-size:13px;padding:8px 3px}.grid th:first-child{text-align:left}.grid .b{background:var(--teal);color:var(--bg);font-weight:600}.grid .m{background:var(--red);color:var(--bg);font-weight:600}
+pre{background:var(--card);padding:14px;overflow-x:auto;font-size:13px}code{overflow-wrap:anywhere}iframe{width:100%;height:860px;border:2px solid var(--ink);background:#fff}img{width:100%;display:block;border:1px solid var(--line)}
+.bar{height:26px;background:var(--teal);margin:4px 0 12px}.bar.r{background:var(--red)}a{color:var(--teal)}
+@media(max-width:600px){.cmp thead{display:none}.cmp tr{display:block;padding:10px 0}.cmp td{display:block;border:0;padding:3px 0}.cmp td:nth-child(2)::before{content:"Before: "}.cmp td:nth-child(3)::before{content:"Now: "}}
+</style></head><body><main>
+<h1>It called 29 of 30 outcomes right. The miss hid lost orders.</h1>
+<p>We ran the wiki scripts on a public demo shop with 28 services. From the code alone, they predicted what customers would lose if a service stopped. Then five services were really stopped, one at a time, to check.</p>
+<div class="two"><div class="card"><table class="grid"><thead><tr><th>Stopped</th><th>View product</th><th>Suggest</th><th>Ads</th><th>Add to cart</th><th>View cart</th><th>Check out</th></tr></thead><tbody>
+<tr><th>quote</th><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td class="b">broke</td></tr>
+<tr><th>email</th><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td>fine</td></tr>
+<tr><th>payment</th><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td class="b">broke</td></tr>
+<tr><th>valkey-cart</th><td>fine</td><td>fine</td><td>fine</td><td class="b">broke</td><td class="b">broke</td><td class="b">broke</td></tr>
+<tr><th>kafka</th><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td>fine</td><td class="m">missed</td></tr></tbody></table>
+<p>Teal: predicted to break, and did. Red: predicted to break, but shoppers still saw success. Everything else was predicted fine, and was.</p></div>
+<div><div class="big">5 of 6</div><p>predicted breaks really happened. This is the fairer score: always saying "nothing breaks" would already get 25 of 30.</p>
+<p><strong>Orders after Kafka was stopped and restarted</strong></p>Checkout marked as sent: 129<div class="bar"></div>Kafka actually held: 25<div class="bar r" style="width:19.4%"></div>
+<p>Shoppers saw success while orders went missing, even after Kafka was healthy again. Restarting checkout fixed it. Reading the code flagged the risk; only the real test showed it happening.</p></div></div>
+
+<h2>Try it: this is the real page</h2><p>Click <strong>payment</strong> on the map, or type a question. Nothing here is a mock-up; it is the file the scripts wrote.</p>
+<iframe src="showcase.html" title="Live wiki showcase page"></iframe>
+
+<h2>A problem it found that you can check yourself</h2>
+<div class="two"><div><p>The page says: if shipping fails after the card is charged, the customer has paid, gets an error, and nothing gives the money back.</p><p>The code agrees. It charges the card, then returns an error when shipping fails, with no refund between them.</p><p><a href="https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L260">Open the line on GitHub</a></p></div>
+<pre>// src/checkout/main.go, line 260 (shortened)
+txID, err := cs.chargeCard(ctx, total, req.CreditCard)
+...
+// line 283
+shippingTrackingID, err := cs.shipOrder(ctx, ...)
+if err != nil {
+    ...
+    return nil, status.Errorf(codes.Unavailable,
+        "shipping error: %+v", err)
+}</pre></div>
+
+<h2>The 30-second test: which opening tells you more?</h2>
+<p>Both describe the checkout service. Show someone each one and ask what they would do next.</p>
+<div class="two"><div class="card"><p><strong>Today's page</strong></p><p style="font-size:20px">This service provides checkout services for the application.</p><p>If it stops: breaks <code>POST /api/checkout</code><br>Technology: Go, gRPC, Kafka client<br>Importance label: critical<br>Who to call: not filled in</p></div>
+<div class="card"><p><strong>Draft, explanation written by AI</strong></p><p style="font-size:20px;font-weight:600">Checkout charges the card before the shipment is booked. If booking fails, a customer who tries again pays twice and gets nothing.</p>
+<table><tbody><tr><td>Get cart, prices, shipping quote</td><td>If it fails: nothing charged</td></tr><tr><td>Charge card</td><td>If it fails: order stops</td></tr><tr><td><strong>Book shipping</strong></td><td class="bad"><strong>If it fails: paid, error returned, no refund step</strong></td></tr><tr><td>Empty cart</td><td>If it fails: ignored, not logged</td></tr><tr><td>Send email</td><td>If it fails: logged, order continues</td></tr><tr><td><strong>Send to Kafka</strong></td><td class="bad"><strong>If it fails: shopper sees success. 129 marked sent, 25 held</strong></td></tr></tbody></table>
+<p>Checkout has 5 of the 7 risks found in the whole system.</p><p><strong>Ask the team:</strong> Who refunds a failed shipment? Can we give each order one charge key? Who would notice missing orders?</p></div></div>
+<h2>Is the AI's claim true? We tested it.</h2>
+<p>We ran the demo's real checkout code, unchanged, with stand-ins for the services around it. The pretend customer buys one $100 item with $5 shipping, and tries a second time after an error.</p>
+<div class="two"><div class="card"><div class="big">$105</div><p><strong>Everything works.</strong> One charge, one order.</p></div><div class="card"><div class="big">$0</div><p><strong>Shipping is completely down.</strong> No charge. The quote fails first, which stops the order safely.</p></div><div class="card"><div class="big bad">$210</div><p><strong>Only the booking step fails.</strong> Two charges, no order, and the item is still in the cart.</p></div></div>
+<p>The AI's first draft said any shipping failure could do this. The $0 result proved that too broad, so the wording above is corrected. This was not run with the real payment service or the shop's web page. The payment code has no check for repeats: it gives every charge a new number.</p>
+
+<h2>Did the newest change make it better? Partly.</h2>
+<p>Before it, the wiki was 36 pages and about 15,400 words. The new page discovers no new facts. It makes some existing ones much quicker to reach, and it still fails on two obvious questions.</p>
+<table class="cmp"><thead><tr><th>Question</th><th>Before</th><th>Now</th></tr></thead><tbody>
+<tr><td><strong>What if payment stops?</strong></td><td>Answered, in a table on the payment page</td><td><strong>Better.</strong> Same answer, with the affected path lit up on a map and links to the code</td></tr>
+<tr><td><strong>What if Kafka stops?</strong></td><td>The 129 and 25 order counts were on the test results, checkout and place-order pages</td><td class="bad"><strong>Worse on the key point.</strong> Warns that an outage can lose messages, but says checkout "kept working" and leaves out the counts</td></tr>
+<tr><td><strong>Where could we lose money?</strong></td><td>A 367-word risks page</td><td class="bad"><strong>Ask box fails.</strong> It says the facts do not answer that, though the answer is further down the same page</td></tr>
+<tr><td><strong>What should I read first?</strong></td><td>A ranked list on the start page</td><td class="bad"><strong>Ask box fails</strong></td></tr></tbody></table>
+<div class="two" style="margin-top:24px"><figure style="margin:0"><img src="images/payment-stops.png" alt="Payment question with the affected path highlighted in red"><figcaption>Works: payment</figcaption></figure><figure style="margin:0"><img src="images/money-question-fails.png" alt="Money question answered with: the facts do not answer that"><figcaption>Fails: money</figcaption></figure></div>
+
+<h2>What is not proven yet</h2><ul><li>Nobody has timed a person finding answers with and without it. That is the real test of "better".</li><li>The outage test was one run on one laptop. 13 other services with predictions were never stopped.</li><li>Of 26 mapped connections, 21 showed up in live traffic. The other five are routes the test never used. Traffic also showed two links the map does not list directly, from checkout to accounting and fraud-detection.</li><li>It reads Docker Compose only, not Kubernetes.</li></ul>
+
+<h2>A fair test for two people</h2><ol><li>One person uses only the demo's source code. The other uses the page above.</li><li>Both answer: What breaks if the cart database stops? Who calls shipping? Where can a customer be charged and get nothing?</li><li>Write down the time taken and whether each answer was right, then swap roles with three new questions.</li></ol><p>If the page does not win clearly, it has not earned its place.</p>
+</main></body></html>
