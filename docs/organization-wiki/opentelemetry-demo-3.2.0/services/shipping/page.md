@@ -11,24 +11,56 @@ From its own README, [src/shipping/README.md:3](https://github.com/open-telemetr
 | | |
 | --- | --- |
 | If it stops | Breaks `POST /api/checkout` (predicted from code) |
+| Technology | Rust, Actix Web |
 | Importance label | high |
 | Called by | [checkout](../checkout/page.md), [frontend](../frontend/page.md) |
 | Needs | [quote](../quote/page.md) |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  shipping["shipping"]
+  style shipping stroke-width:4px
+  checkout["checkout"]
+  frontend["frontend"]
+  quote["quote"]
+  checkout --> shipping
+  frontend --> shipping
+  shipping --> quote
+```
+
+## Workflows it is part of
+
+| Workflow | What it does there |
+| --- | --- |
+| [Place order](../../workflows.md#place-order) | answers POST /get-quote, then answers POST /ship-order, then POST /getquote (quote) |
+
 ## How a journey reaches it
 
 - [checkout](../checkout/page.md), needs shipping
 
-## What it offers
+## What comes in
 
 | Endpoint | Type | Declared | Called from |
 | --- | --- | --- | --- |
 | `POST /get-quote` | HTTP | [src/shipping/src/shipping_service.rs:29](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs#L29) | [checkout](../checkout/page.md) [src/checkout/main.go:424](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L424), [frontend](../frontend/page.md) [src/frontend/gateways/http/Shipping.gateway.ts:31](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/http/Shipping.gateway.ts#L31) |
 | `POST /ship-order` | HTTP | [src/shipping/src/shipping_service.rs:68](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs#L68) | [checkout](../checkout/page.md) [src/checkout/main.go:561](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L561) |
 
-## What it needs
+## What is inside
+
+757 lines of code. The files that do the most:
+
+| File | What it can do |
+| --- | --- |
+| [src/shipping/src/shipping_service.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service.rs) | `ship_order`, `get_quote`, `test_ship_order_rejects_invalid_slowdown`, `test_ship_order_international_flag_on`, `call_ship_order`, `test_destination_country`, `on_event`, `mock_provider`, ... |
+| [src/shipping/src/shipping_service/quote.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service/quote.rs) | `request_quote`, `test_create_quote_from_float`, `create_quote_from_count`, `test_quote_display`, `create_quote_from_float`, `fmt` |
+| [src/shipping/src/telemetry_conf.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/telemetry_conf.rs) | `init_logger_provider`, `init_tracer_provider`, `init_meter_provider`, `shutdown`, `get_resource`, `init_otel` |
+| [src/shipping/src/main.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/main.rs) | `main` |
+| [src/shipping/src/healthcheck.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/healthcheck.rs) | `main` |
+| [src/shipping/src/shipping_service/tracking.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service/tracking.rs) | `create_tracking_id` |
+
+## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |
 | --- | --- | --- | --- | --- | --- |

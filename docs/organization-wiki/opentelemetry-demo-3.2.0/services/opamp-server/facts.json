@@ -40,5 +40,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "This service runs the Go reference OpAMP server from `open-telemetry/opamp-go`",
+ "technology": "alpine:3.25",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

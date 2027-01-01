@@ -7,6 +7,7 @@
 | | |
 | --- | --- |
 | If it stops | Not worked out: the map leaves out telemetry and feature flag links |
+| Technology | opensearch:3.10.1 |
 | Importance label | none |
 | Called by | nothing on the map |
 | Needs | nothing on the map |
@@ -17,11 +18,11 @@
 
 No named journey reaches it.
 
-## What it offers
+## What comes in
 
 No endpoint found by the scanner.
 
-## What it needs
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 

@@ -35,8 +35,124 @@
    "image": "gcr.io/distroless/java17-debian12:nonroot",
    "at": "src/fraud-detection/Dockerfile:26"
   },
-  "libraries": [],
-  "manifest": null
+  "libraries": [
+   {
+    "name": "com.google.protobuf:protobuf-java",
+    "version": "${protobufVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:40"
+   },
+   {
+    "name": "org.junit:junit-bom",
+    "version": "6.1.3",
+    "at": "src/fraud-detection/build.gradle.kts:42"
+   },
+   {
+    "name": "io.opentelemetry:opentelemetry-sdk-testing",
+    "version": "1.68.0",
+    "at": "src/fraud-detection/build.gradle.kts:44"
+   },
+   {
+    "name": "org.apache.kafka:kafka-clients",
+    "version": "4.4.0",
+    "at": "src/fraud-detection/build.gradle.kts:47"
+   },
+   {
+    "name": "com.google.api.grpc:proto-google-common-protos",
+    "version": "2.82.0",
+    "at": "src/fraud-detection/build.gradle.kts:48"
+   },
+   {
+    "name": "io.grpc:grpc-protobuf",
+    "version": "${grpcVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:49"
+   },
+   {
+    "name": "io.grpc:grpc-stub",
+    "version": "${grpcVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:50"
+   },
+   {
+    "name": "io.grpc:grpc-netty",
+    "version": "${grpcVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:51"
+   },
+   {
+    "name": "io.grpc:grpc-services",
+    "version": "${grpcVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:52"
+   },
+   {
+    "name": "io.opentelemetry:opentelemetry-api",
+    "version": "1.68.0",
+    "at": "src/fraud-detection/build.gradle.kts:53"
+   },
+   {
+    "name": "io.opentelemetry:opentelemetry-sdk",
+    "version": "1.68.0",
+    "at": "src/fraud-detection/build.gradle.kts:54"
+   },
+   {
+    "name": "io.opentelemetry:opentelemetry-extension-annotations",
+    "version": "1.18.0",
+    "at": "src/fraud-detection/build.gradle.kts:55"
+   },
+   {
+    "name": "org.apache.logging.log4j:log4j-core",
+    "version": "2.26.1",
+    "at": "src/fraud-detection/build.gradle.kts:56"
+   },
+   {
+    "name": "org.slf4j:slf4j-api",
+    "version": "2.0.20",
+    "at": "src/fraud-detection/build.gradle.kts:57"
+   },
+   {
+    "name": "com.google.protobuf:protobuf-kotlin",
+    "version": "${protobufVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:58"
+   },
+   {
+    "name": "dev.openfeature:sdk",
+    "version": "1.23.0",
+    "at": "src/fraud-detection/build.gradle.kts:59"
+   },
+   {
+    "name": "dev.openfeature.contrib.providers:flagd",
+    "version": "0.15.0",
+    "at": "src/fraud-detection/build.gradle.kts:60"
+   },
+   {
+    "name": "javax.annotation:javax.annotation-api",
+    "version": "1.3.2",
+    "at": "src/fraud-detection/build.gradle.kts:65"
+   },
+   {
+    "name": "org.xerial.snappy:snappy-java",
+    "version": "1.1.10.12",
+    "at": "src/fraud-detection/build.gradle.kts:69"
+   },
+   {
+    "name": "at.yawk.lz4:lz4-java",
+    "version": "1.15.0",
+    "at": "src/fraud-detection/build.gradle.kts:70"
+   },
+   {
+    "name": "com.fasterxml.jackson.core:jackson-databind",
+    "version": "2.23.0",
+    "at": "src/fraud-detection/build.gradle.kts:71"
+   },
+   {
+    "name": "com.google.protobuf:protoc",
+    "version": "${protobufVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:94"
+   },
+   {
+    "name": "io.grpc:protoc-gen-grpc-java",
+    "version": "${grpcVersion}",
+    "at": "src/fraud-detection/build.gradle.kts:99"
+   }
+  ],
+  "manifest": "src/fraud-detection/build.gradle.kts"
  },
  "owner": {
   "who": [
@@ -48,5 +164,33 @@
  "tests": [
   "src/fraud-detection/src/test/java/frauddetection/OrderMetricsTest.java",
   "src/fraud-detection/src/test/kotlin/frauddetection/MainTest.kt"
- ]
+ ],
+ "is": "This service receives new orders by a Kafka topic and returns cases which are suspected of fraud",
+ "technology": "Kotlin, gRPC, Kafka client",
+ "lines": 316,
+ "inside": [
+  [
+   "src/fraud-detection/src/main/kotlin/frauddetection/main.kt",
+   [
+    "main",
+    "getFeatureFlagValue",
+    "getBooleanFeatureFlagValue"
+   ]
+  ],
+  [
+   "src/fraud-detection/src/main/kotlin/frauddetection/KafkaSecurity.kt",
+   [
+    "configureKafkaSecurity",
+    "jaasEscape"
+   ]
+  ],
+  [
+   "src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java",
+   [
+    "record",
+    "OrderMetrics"
+   ]
+  ]
+ ],
+ "files": 3
 }

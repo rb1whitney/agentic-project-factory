@@ -38,8 +38,319 @@
    "image": "base",
    "at": "src/load-generator/Dockerfile:15"
   },
-  "libraries": [],
-  "manifest": null
+  "libraries": [
+   {
+    "name": "bidict",
+    "version": "0.24.1",
+    "at": "src/load-generator/requirements.txt:7"
+   },
+   {
+    "name": "blinker",
+    "version": "1.9.0",
+    "at": "src/load-generator/requirements.txt:11"
+   },
+   {
+    "name": "brotli",
+    "version": "1.2.1",
+    "at": "src/load-generator/requirements.txt:15"
+   },
+   {
+    "name": "certifi",
+    "version": "2026.11.20",
+    "at": "src/load-generator/requirements.txt:160"
+   },
+   {
+    "name": "charset-normalizer",
+    "version": "3.5.3",
+    "at": "src/load-generator/requirements.txt:167"
+   },
+   {
+    "name": "click",
+    "version": "8.5.1",
+    "at": "src/load-generator/requirements.txt:341"
+   },
+   {
+    "name": "configargparse",
+    "version": "1.10.2",
+    "at": "src/load-generator/requirements.txt:345"
+   },
+   {
+    "name": "flask",
+    "version": "3.1.3",
+    "at": "src/load-generator/requirements.txt:349"
+   },
+   {
+    "name": "flask-cors",
+    "version": "6.0.5",
+    "at": "src/load-generator/requirements.txt:357"
+   },
+   {
+    "name": "flask-login",
+    "version": "0.6.3",
+    "at": "src/load-generator/requirements.txt:361"
+   },
+   {
+    "name": "gevent",
+    "version": "26.9.0",
+    "at": "src/load-generator/requirements.txt:365"
+   },
+   {
+    "name": "geventhttpclient",
+    "version": "2.6.2",
+    "at": "src/load-generator/requirements.txt:417"
+   },
+   {
+    "name": "googleapis-common-protos",
+    "version": "1.76.0",
+    "at": "src/load-generator/requirements.txt:475"
+   },
+   {
+    "name": "greenlet",
+    "version": "3.5.6",
+    "at": "src/load-generator/requirements.txt:479"
+   },
+   {
+    "name": "h11",
+    "version": "0.16.0",
+    "at": "src/load-generator/requirements.txt:562"
+   },
+   {
+    "name": "idna",
+    "version": "3.21",
+    "at": "src/load-generator/requirements.txt:566"
+   },
+   {
+    "name": "iniconfig",
+    "version": "2.3.1",
+    "at": "src/load-generator/requirements.txt:570"
+   },
+   {
+    "name": "itsdangerous",
+    "version": "2.2.0",
+    "at": "src/load-generator/requirements.txt:574"
+   },
+   {
+    "name": "jinja2",
+    "version": "3.1.6",
+    "at": "src/load-generator/requirements.txt:578"
+   },
+   {
+    "name": "locust",
+    "version": "2.48.0",
+    "at": "src/load-generator/requirements.txt:582"
+   },
+   {
+    "name": "locust-plugins",
+    "version": "5.0.3",
+    "at": "src/load-generator/requirements.txt:586"
+   },
+   {
+    "name": "markupsafe",
+    "version": "3.0.4",
+    "at": "src/load-generator/requirements.txt:590"
+   },
+   {
+    "name": "msgpack",
+    "version": "1.2.4",
+    "at": "src/load-generator/requirements.txt:746"
+   },
+   {
+    "name": "openfeature-hooks-opentelemetry",
+    "version": "0.3.1",
+    "at": "src/load-generator/requirements.txt:839"
+   },
+   {
+    "name": "openfeature-provider-ofrep",
+    "version": "0.3.0",
+    "at": "src/load-generator/requirements.txt:843"
+   },
+   {
+    "name": "openfeature-sdk",
+    "version": "0.11.0",
+    "at": "src/load-generator/requirements.txt:847"
+   },
+   {
+    "name": "opentelemetry-api",
+    "version": "1.46.1",
+    "at": "src/load-generator/requirements.txt:853"
+   },
+   {
+    "name": "opentelemetry-exporter-http-transport",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:869"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp-common",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:873"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp-proto-common",
+    "version": "1.46.1",
+    "at": "src/load-generator/requirements.txt:877"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp-proto-http",
+    "version": "1.46.1",
+    "at": "src/load-generator/requirements.txt:881"
+   },
+   {
+    "name": "opentelemetry-instrumentation",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:885"
+   },
+   {
+    "name": "opentelemetry-instrumentation-jinja2",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:894"
+   },
+   {
+    "name": "opentelemetry-instrumentation-logging",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:898"
+   },
+   {
+    "name": "opentelemetry-instrumentation-requests",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:902"
+   },
+   {
+    "name": "opentelemetry-instrumentation-system-metrics",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:906"
+   },
+   {
+    "name": "opentelemetry-instrumentation-urllib3",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:910"
+   },
+   {
+    "name": "opentelemetry-proto",
+    "version": "1.46.1",
+    "at": "src/load-generator/requirements.txt:914"
+   },
+   {
+    "name": "opentelemetry-sdk",
+    "version": "1.46.1",
+    "at": "src/load-generator/requirements.txt:920"
+   },
+   {
+    "name": "opentelemetry-semantic-conventions",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:927"
+   },
+   {
+    "name": "opentelemetry-util-http",
+    "version": "0.67b1",
+    "at": "src/load-generator/requirements.txt:939"
+   },
+   {
+    "name": "packaging",
+    "version": "26.4",
+    "at": "src/load-generator/requirements.txt:945"
+   },
+   {
+    "name": "playwright",
+    "version": "1.65.3",
+    "at": "src/load-generator/requirements.txt:951"
+   },
+   {
+    "name": "pluggy",
+    "version": "1.7.0",
+    "at": "src/load-generator/requirements.txt:962"
+   },
+   {
+    "name": "protobuf",
+    "version": "7.36.2",
+    "at": "src/load-generator/requirements.txt:966"
+   },
+   {
+    "name": "psutil",
+    "version": "7.2.2",
+    "at": "src/load-generator/requirements.txt:978"
+   },
+   {
+    "name": "pygments",
+    "version": "2.21.0",
+    "at": "src/load-generator/requirements.txt:1003"
+   },
+   {
+    "name": "pytest",
+    "version": "9.2.0",
+    "at": "src/load-generator/requirements.txt:1007"
+   },
+   {
+    "name": "python-engineio",
+    "version": "4.15.2",
+    "at": "src/load-generator/requirements.txt:1011"
+   },
+   {
+    "name": "python-json-logger",
+    "version": "4.2.0",
+    "at": "src/load-generator/requirements.txt:1017"
+   },
+   {
+    "name": "python-socketio",
+    "version": "5.19.0",
+    "at": "src/load-generator/requirements.txt:1021"
+   },
+   {
+    "name": "pyzmq",
+    "version": "27.3.0",
+    "at": "src/load-generator/requirements.txt:1025"
+   },
+   {
+    "name": "requests",
+    "version": "2.34.2",
+    "at": "src/load-generator/requirements.txt:1119"
+   },
+   {
+    "name": "simple-websocket",
+    "version": "1.1.0",
+    "at": "src/load-generator/requirements.txt:1128"
+   },
+   {
+    "name": "typing-extensions",
+    "version": "4.16.0",
+    "at": "src/load-generator/requirements.txt:1132"
+   },
+   {
+    "name": "urllib3",
+    "version": "2.8.0",
+    "at": "src/load-generator/requirements.txt:1141"
+   },
+   {
+    "name": "websocket-client",
+    "version": "1.9.2",
+    "at": "src/load-generator/requirements.txt:1147"
+   },
+   {
+    "name": "werkzeug",
+    "version": "3.1.9",
+    "at": "src/load-generator/requirements.txt:1151"
+   },
+   {
+    "name": "wrapt",
+    "version": "2.5.2",
+    "at": "src/load-generator/requirements.txt:1159"
+   },
+   {
+    "name": "wsproto",
+    "version": "1.3.2",
+    "at": "src/load-generator/requirements.txt:1265"
+   },
+   {
+    "name": "zope-event",
+    "version": "6.2",
+    "at": "src/load-generator/requirements.txt:1269"
+   },
+   {
+    "name": "zope-interface",
+    "version": "8.7",
+    "at": "src/load-generator/requirements.txt:1273"
+   }
+  ],
+  "manifest": "src/load-generator/requirements.txt"
  },
  "owner": {
   "who": [
@@ -48,5 +359,32 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "The load generator creates simulated traffic to the demo",
+ "technology": "Python, Flask, Locust",
+ "lines": 304,
+ "inside": [
+  [
+   "src/load-generator/locustfile.py",
+   [
+    "add_product_to_cart",
+    "open_cart_page_and_change_currency",
+    "add_to_cart",
+    "on_start",
+    "checkout_multi",
+    "ask_agent",
+    "checkout",
+    "get_recommendations",
+    "flood_home",
+    "get_ads",
+    "browse_product",
+    "add_baggage_header",
+    "view_cart",
+    "index",
+    "get_flagd_value",
+    "__init__"
+   ]
+  ]
+ ],
+ "files": 1
 }

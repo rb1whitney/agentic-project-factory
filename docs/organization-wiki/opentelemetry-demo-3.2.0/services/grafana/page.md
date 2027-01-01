@@ -7,6 +7,7 @@
 | | |
 | --- | --- |
 | If it stops | Not worked out: the map leaves out telemetry and feature flag links |
+| Technology | grafana:13.3.2 |
 | Importance label | none |
 | Called by | nothing on the map |
 | Needs | nothing on the map |
@@ -17,11 +18,11 @@
 
 No named journey reaches it.
 
-## What it offers
+## What comes in
 
 Not known: its source is not here.
 
-## What it needs
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 

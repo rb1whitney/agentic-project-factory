@@ -18,7 +18,7 @@ Found by reading the code, by fixed rules. Nothing was run, so treat each as lik
 
 | Service | Calls with no time limit | Customer actions that need it | First place |
 | --- | --- | --- | --- |
-| frontend | 16 | 6 | [Cart.gateway.ts:19](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/rpc/Cart.gateway.ts#L19) |
+| frontend | 13 | 6 | [Cart.gateway.ts:19](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/rpc/Cart.gateway.ts#L19) |
 | checkout | 7 | 1 | [main.go:466](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L466) |
 
 A clean result means these rules found nothing, not that nothing is wrong.

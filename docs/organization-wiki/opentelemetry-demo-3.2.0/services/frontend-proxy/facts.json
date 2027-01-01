@@ -69,5 +69,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "This service acts as a reverse proxy for the various user-facing web interfaces",
+ "technology": "envoy:v1.40.2",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

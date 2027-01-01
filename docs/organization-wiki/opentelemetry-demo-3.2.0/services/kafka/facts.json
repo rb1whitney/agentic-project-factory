@@ -40,5 +40,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "This is used as a message queue service to connect the checkout service with the accounting and fraud detection services",
+ "technology": "kafka:4.4.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

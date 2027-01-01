@@ -37,5 +37,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "Search and log store",
+ "technology": "opensearch:3.10.1",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

@@ -105,6 +105,10 @@ def callee(text):
 
 
 def function_name(text, before):
+    if re.match(r"(async\s*)?(\([^()]*(\([^()]*\)[^()]*)*\)|\w+)\s*(:[^=]+)?=>", text):
+        # an arrow function is named by the variable that holds it
+        m = re.search(r"(\w+)\s*(?::[^=]+)?[:=]\s*$", before)
+        return m[1] if m else ""
     head = re.sub(r"@\w+(\((?:[^()]|\([^()]*\))*\))?|^\s*\[[^\]]*\]", " ", text[:600])
     if m := re.search(r"\b(?:func(?:\s*\([^)]*\))?|def|fn|function|fun)\s+(?:self\.)?(\w+)", head):
         return m[1]
@@ -150,10 +154,29 @@ class Code:
 Effect = collections.namedtuple("Effect", "kind name write file start end text fn")
 
 
+def has_body(fn):
+    """False for an interface or partial method, which has nothing to follow."""
+    text = re.sub(r"^\s*(\[[^\]]*\]\s*)+", "", fn.text)
+    return bool(re.search(r"\{|=>" if fn.file.endswith((".cs", ".java")) else r"[{=:]|\bend\b", text))
+
+
+def resolve(name, fn, local):
+    """The service's own function behind a call, if there is exactly one. `CartGateway.get` means Cart.gateway.ts"""
+    method, owner = name.split(".")[-1], name.rpartition(".")[0].split(".")[-1]
+    hits = [x for x in local.get(method, []) if x is not fn]
+    flat = re.sub(r"[^a-z0-9]", "", owner.lower())
+    stems = [(re.sub(r"[^a-z0-9]", "", Path(x.file).stem.lower()), x) for x in hits]
+    # `cartStore.get` may live in ValkeyCartStore.cs, so fall back to a file whose name ends the same way
+    named = [x for s, x in stems if s == flat] or [x for s, x in stems if len(flat) > 4 and s.endswith(flat)]
+    if named:
+        return named[0] if len(named) == 1 else None
+    return hits[0] if len(hits) == 1 and fn not in local.get(method, []) else None
+
+
 def direct(code, fn, start, end, name, text, local):
     """What one call does outside the process, if anything."""
     method, owner = name.split(".")[-1], name.rpartition(".")[0].split(".")[-1]
-    if method in local and fn not in local[method]:
+    if method in local and (fn not in local[method] or resolve(name, fn, local)):
         return None  # the service's own wrapper: what matters is the call inside it
     last = method.lower()
     if (
@@ -190,9 +213,9 @@ def effects(code, fn, local, seen=()):
         if e := direct(code, fn, start, end, name, text, local):
             out.append(((start, end, name), e))
             continue
-        target = local.get(name.split(".")[-1], [])
-        if len(target) == 1 and target[0] is not fn and target[0] not in seen and len(seen) < 5:
-            out += [((start, end, name), e) for _, e in effects(code, target[0], local, (*seen, fn))]
+        target = resolve(name, fn, local)
+        if target and target not in seen and len(seen) < 5:
+            out += [((start, end, name), e) for _, e in effects(code, target, local, (*seen, fn))]
     return out
 
 
@@ -214,7 +237,7 @@ def service_risks(code, service, files, limited):
     local = collections.defaultdict(list)
     fns = [x for f in files for x in code.functions.get(f, [])]
     for x in fns:
-        if x.name and re.search(r"[{=:]|\bend\b", x.text):  # an interface method has no body to follow
+        if x.name and has_body(x):
             local[x.name].append(x)
     risks = []
 

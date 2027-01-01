@@ -63,7 +63,7 @@
   {
    "rule": "no-time-limit",
    "service": "frontend",
-   "what": "No time limit is set on 16 calls to other services (add item, empty cart, place order, request, get image with headers, ...), so one that hangs holds up this service too",
+   "what": "No time limit is set on 13 calls to other services (add item, empty cart, place order, request, get image with headers, ...), so one that hangs holds up this service too",
    "fix": "Set a time limit on each call",
    "at": [
     "src/frontend/gateways/rpc/Cart.gateway.ts:19",
@@ -78,10 +78,7 @@
     "src/frontend/gateways/rpc/Currency.gateway.ts:19",
     "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:14",
     "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:19",
-    "src/frontend/gateways/rpc/Recommendations.gateway.ts:14",
-    "src/frontend/pages/api/recommendations.ts:24",
-    "src/frontend/services/ProductCatalog.service.ts:17",
-    "src/frontend/services/ProductCatalog.service.ts:31"
+    "src/frontend/gateways/rpc/Recommendations.gateway.ts:14"
    ],
    "customer_actions": [
     "GET /api/cart",

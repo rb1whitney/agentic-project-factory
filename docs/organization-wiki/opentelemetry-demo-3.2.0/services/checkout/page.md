@@ -11,23 +11,63 @@ From its own README, [src/checkout/README.md:3](https://github.com/open-telemetr
 | | |
 | --- | --- |
 | If it stops | Breaks `POST /api/checkout` (predicted from code) |
+| Technology | Go, gRPC, Kafka client |
 | Importance label | critical |
 | Called by | [frontend](../frontend/page.md) |
 | Needs | [cart](../cart/page.md), [currency](../currency/page.md), [email](../email/page.md), [payment](../payment/page.md), [product-catalog](../product-catalog/page.md), [shipping](../shipping/page.md), [kafka](../kafka/page.md) |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  checkout["checkout"]
+  style checkout stroke-width:4px
+  cart["cart"]
+  currency["currency"]
+  email["email"]
+  payment["payment"]
+  product_catalog["product-catalog"]
+  shipping["shipping"]
+  kafka[("kafka")]
+  frontend["frontend"]
+  checkout --> cart
+  checkout --> currency
+  checkout --> email
+  checkout --> payment
+  checkout --> product_catalog
+  checkout --> shipping
+  checkout --> kafka
+  frontend --> checkout
+```
+
+## Workflows it is part of
+
+| Workflow | What it does there |
+| --- | --- |
+| [Place order](../../workflows.md#place-order) | answers PlaceOrder, then GetCart (cart), then GetProduct (product-catalog), then Convert (currency), then POST /get-quote (shipping), then Charge (payment), then POST /ship-order (shipping), then EmptyCart (cart), then POST /send_order_confirmation (email), then publish (kafka) |
+
 ## How a journey reaches it
 
 - checkout
 
-## What it offers
+## What comes in
 
 | Endpoint | Type | Declared | Called from |
 | --- | --- | --- | --- |
 | `CheckoutService.PlaceOrder` | gRPC | [src/checkout/main.go:155](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L155) | [frontend](../frontend/page.md) [src/frontend/gateways/rpc/Checkout.gateway.ts:14](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/rpc/Checkout.gateway.ts#L14) |
 
-## What it needs
+## What is inside
+
+1,091 lines of code. The files that do the most:
+
+| File | What it can do |
+| --- | --- |
+| [src/checkout/main.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go) | `PlaceOrder`, `sendToPostProcessor`, `main`, `prepareOrderItemsAndShippingQuoteFromCart`, `quoteShipping`, `shipOrder`, `sendOrderConfirmation`, `createProducerSpan`, ... |
+| [src/checkout/kafka/producer.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/kafka/producer.go) | `configureSecurity`, `CreateKafkaProducer`, `Begin`, `getTopic`, `Step`, `Printf`, `Println`, `Print`, ... |
+| [src/checkout/money/money.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/money/money.go) | `Sum`, `AreEquals`, `Negate`, `signMatches`, `AreSameCurrency`, `MultiplySlow`, `IsPositive`, `IsNegative`, ... |
+| [src/checkout/flags/flags_gen.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/flags/flags_gen.go) | `String` |
+
+## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |
 | --- | --- | --- | --- | --- | --- |

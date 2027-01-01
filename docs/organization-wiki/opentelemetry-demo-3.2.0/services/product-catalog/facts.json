@@ -27,10 +27,7 @@
    "at": "compose.yaml:558"
   }
  },
- "says": {
-  "text": "When this service is run the output should be similar to the following",
-  "at": "src/product-catalog/README.md:3"
- },
+ "says": null,
  "offers": [
   {
    "kind": "gRPC",
@@ -181,5 +178,61 @@
  "tests": [
   "src/product-catalog/main_test.go",
   "src/product-catalog/opamp_test.go"
- ]
+ ],
+ "is": "Answers `GetProduct`, `ListProducts`, `SearchProducts`",
+ "technology": "Go, gRPC, PostgreSQL client",
+ "lines": 901,
+ "inside": [
+  [
+   "src/product-catalog/main.go",
+   [
+    "main",
+    "GetProduct",
+    "initDatabase",
+    "getProductFromDB",
+    "getProductsFromRows",
+    "searchProductsFromDB",
+    "SearchProducts",
+    "triggerLockContention",
+    "ListProducts",
+    "loadProductsFromDB",
+    "parseProductRow",
+    "newFeatureFlagProvider",
+    "triggerLockContentionLoop",
+    "logSlowQuery",
+    "Check",
+    "checkProductFailure",
+    "Watch",
+    "mustMapEnv",
+    "isSlowQuery",
+    "init"
+   ]
+  ],
+  [
+   "src/product-catalog/opamp.go",
+   [
+    "startOpAMPClient",
+    "prepareOpAMPIdentity",
+    "Debugf",
+    "Errorf"
+   ]
+  ],
+  [
+   "src/product-catalog/otel.go",
+   [
+    "initOpenTelemetry",
+    "initMeterProvider",
+    "initResource",
+    "initLoggerProvider",
+    "initTracerProvider"
+   ]
+  ],
+  [
+   "src/product-catalog/flags/flags_gen.go",
+   [
+    "String"
+   ]
+  ]
+ ],
+ "files": 4
 }

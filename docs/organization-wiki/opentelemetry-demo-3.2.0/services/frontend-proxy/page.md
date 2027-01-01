@@ -11,21 +11,36 @@ From its own README, [src/frontend-proxy/README.md:3](https://github.com/open-te
 | | |
 | --- | --- |
 | If it stops | Breaks `GET /api/cart`, `GET /api/data`, `GET /api/products/{id}`, `GET /api/recommendations`, `POST /api/cart`, `POST /api/checkout` (predicted from code) |
+| Technology | envoy:v1.40.2 |
 | Importance label | critical |
 | Called by | nothing on the map |
 | Needs | [frontend](../frontend/page.md), [load-generator](../load-generator/page.md), [image-provider](../image-provider/page.md), [telemetry-docs](../telemetry-docs/page.md) |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  frontend_proxy["frontend-proxy"]
+  style frontend_proxy stroke-width:4px
+  frontend["frontend"]
+  load_generator["load-generator"]
+  image_provider["image-provider"]
+  telemetry_docs["telemetry-docs"]
+  frontend_proxy --> frontend
+  frontend_proxy --> load_generator
+  frontend_proxy --> image_provider
+  frontend_proxy --> telemetry_docs
+```
+
 ## How a journey reaches it
 
 No named journey reaches it.
 
-## What it offers
+## What comes in
 
 No endpoint found by the scanner.
 
-## What it needs
+## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |
 | --- | --- | --- | --- | --- | --- |

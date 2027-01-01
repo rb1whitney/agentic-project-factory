@@ -11,23 +11,48 @@ From its own README, [src/quote/README.md:3](https://github.com/open-telemetry/o
 | | |
 | --- | --- |
 | If it stops | Breaks `POST /api/checkout` (seen in an outage test) |
+| Technology | PHP, Slim |
 | Importance label | low |
 | Called by | [shipping](../shipping/page.md) |
 | Needs | nothing on the map |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  quote["quote"]
+  style quote stroke-width:4px
+  shipping["shipping"]
+  shipping --> quote
+```
+
+## Workflows it is part of
+
+| Workflow | What it does there |
+| --- | --- |
+| [Place order](../../workflows.md#place-order) | answers POST /getquote |
+
 ## How a journey reaches it
 
 - [checkout](../checkout/page.md), needs [shipping](../shipping/page.md), needs quote
 
-## What it offers
+## What comes in
 
 | Endpoint | Type | Declared | Called from |
 | --- | --- | --- | --- |
 | `POST /getquote` | HTTP | [src/quote/app/routes.php:52](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/quote/app/routes.php#L52) | [shipping](../shipping/page.md) [src/shipping/src/shipping_service/quote.rs:56](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service/quote.rs#L56) |
 
-## What it needs
+## What is inside
+
+284 lines of code. The files that do the most:
+
+| File | What it can do |
+| --- | --- |
+| [src/quote/app/routes.php](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/quote/app/routes.php) | `calculateQuote` |
+| [src/quote/src/Application/Settings/Settings.php](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/quote/src/Application/Settings/Settings.php) | `get`, `__construct` |
+| [src/quote/src/Application/Settings/SettingsInterface.php](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/quote/src/Application/Settings/SettingsInterface.php) | `get` |
+
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 

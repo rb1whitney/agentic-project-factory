@@ -37,5 +37,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "nginx web server",
+ "technology": "nginx-unprivileged:1.29.3-alpine3.22-otel",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

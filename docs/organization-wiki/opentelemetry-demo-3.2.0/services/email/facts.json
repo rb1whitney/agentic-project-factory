@@ -36,8 +36,99 @@
    "image": "docker.io/library/ruby:4.0.5-alpine3.22",
    "at": "src/email/Dockerfile:14"
   },
-  "libraries": [],
-  "manifest": null
+  "libraries": [
+   {
+    "name": "net-smtp",
+    "version": "~> 0.5.1",
+    "at": "src/email/Gemfile:8"
+   },
+   {
+    "name": "pony",
+    "version": "~> 1.13",
+    "at": "src/email/Gemfile:9"
+   },
+   {
+    "name": "puma",
+    "version": "~> 8.0",
+    "at": "src/email/Gemfile:10"
+   },
+   {
+    "name": "sinatra",
+    "version": "~> 4.2",
+    "at": "src/email/Gemfile:11"
+   },
+   {
+    "name": "rackup",
+    "version": "~> 2.3",
+    "at": "src/email/Gemfile:12"
+   },
+   {
+    "name": "google-protobuf",
+    "version": "~> 4.36.2",
+    "at": "src/email/Gemfile:14"
+   },
+   {
+    "name": "ostruct",
+    "version": "not pinned here",
+    "at": "src/email/Gemfile:16"
+   },
+   {
+    "name": "opentelemetry-sdk",
+    "version": "~> 1.13",
+    "at": "src/email/Gemfile:18"
+   },
+   {
+    "name": "opentelemetry-common",
+    "version": "~> 0.25",
+    "at": "src/email/Gemfile:19"
+   },
+   {
+    "name": "opentelemetry-logs-sdk",
+    "version": "~> 0.8",
+    "at": "src/email/Gemfile:20"
+   },
+   {
+    "name": "opentelemetry-metrics-sdk",
+    "version": "~> 0.22",
+    "at": "src/email/Gemfile:21"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp",
+    "version": "~> 0.36",
+    "at": "src/email/Gemfile:22"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp-metrics",
+    "version": "~> 0.15",
+    "at": "src/email/Gemfile:23"
+   },
+   {
+    "name": "opentelemetry-exporter-otlp-logs",
+    "version": "~> 0.7",
+    "at": "src/email/Gemfile:24"
+   },
+   {
+    "name": "opentelemetry-instrumentation-all",
+    "version": "~> 0.101",
+    "at": "src/email/Gemfile:25"
+   },
+   {
+    "name": "openfeature-sdk",
+    "version": "~> 0.8",
+    "at": "src/email/Gemfile:27"
+   },
+   {
+    "name": "openfeature-flagd-provider",
+    "version": "~> 0.1",
+    "at": "src/email/Gemfile:28"
+   },
+   {
+    "name": "openfeature-ofrep-provider",
+    "version": "~> 0.2",
+    "at": "src/email/Gemfile:29"
+   }
+  ],
+  "manifest": "src/email/Gemfile"
  },
  "owner": {
   "who": [
@@ -46,5 +137,18 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "The Email service \"sends\" an email to the customer with their order details by rendering it as a log message",
+ "technology": "Ruby, Sinatra",
+ "lines": 121,
+ "inside": [
+  [
+   "src/email/email_server.rb",
+   [
+    "send_email",
+    "build_feature_flag_provider"
+   ]
+  ]
+ ],
+ "files": 1
 }

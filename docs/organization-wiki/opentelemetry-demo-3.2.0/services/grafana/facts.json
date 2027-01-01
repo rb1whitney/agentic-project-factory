@@ -28,5 +28,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "Dashboards",
+ "technology": "grafana:13.3.2",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

@@ -11,6 +11,7 @@ From its own README, [src/flagd-ui/README.md:3](https://github.com/open-telemetr
 | | |
 | --- | --- |
 | If it stops | Not worked out: the map leaves out telemetry and feature flag links |
+| Technology | Elixir, Phoenix |
 | Importance label | low |
 | Called by | nothing on the map |
 | Needs | nothing on the map |
@@ -21,11 +22,11 @@ From its own README, [src/flagd-ui/README.md:3](https://github.com/open-telemetr
 
 No named journey reaches it.
 
-## What it offers
+## What comes in
 
 No endpoint found by the scanner.
 
-## What it needs
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 
@@ -38,7 +39,35 @@ No other service on the map. Telemetry and feature flags are left out.
 | Memory limit | 200M | [compose.yaml:746](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/compose.yaml#L746) |
 | Health check | yes | [compose.yaml:759](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/compose.yaml#L759) |
 
-Library list not readable yet.
+23 direct libraries read from [src/flagd-ui/mix.exs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/flagd-ui/mix.exs).
+
+<details><summary>Libraries</summary>
+
+- phoenix ~> 1.8.18
+- phoenix_html ~> 4.4.0
+- phoenix_live_reload == 1.7.0
+- phoenix_live_view ~> 1.2.13
+- floki == 0.38.5
+- lazy_html == 0.1.16
+- phoenix_live_dashboard ~> 0.9.1
+- esbuild ~> 0.10.1
+- tailwind ~> 0.5.2
+- swoosh ~> 1.31.0
+- req ~> 0.7.5
+- telemetry_metrics ~> 1.2.0
+- telemetry_poller ~> 1.3.0
+- gettext ~> 1.1.0
+- jason ~> 1.4.5
+- dns_cluster ~> 0.3.1
+- bandit ~> 1.15.0
+- credo == 1.7.19
+- opentelemetry ~> 1.7.0
+- opentelemetry_api ~> 1.5.0
+- opentelemetry_exporter ~> 1.11.0
+- opentelemetry_phoenix ~> 2.0.1
+- opentelemetry_bandit ~> 0.3.0
+
+</details>
 
 ## Tests
 

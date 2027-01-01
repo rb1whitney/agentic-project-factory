@@ -17,6 +17,7 @@ from pathlib import Path
 
 import risks
 import svcmap
+import understand
 import yaml
 
 ROUTES = [  # how each web framework in use declares an endpoint
@@ -101,16 +102,7 @@ def stack(repo, folder, dockerfile):
     rows = [(m[1], repo.at(dockerfile, m.start())) for m in bases]
     if rows:
         out["runs_on"] = {"image": rows[-1][0].split("@")[0], "at": rows[-1][1]}
-    for base, pattern in (
-        ("composer.json", r'^\s*"([\w.-]+/[\w.-]+)": "v?([\d.]+)"'),
-        ("Cargo.toml", r'^([\w-]+) = (?:"|\{ version = ")([\d.]+)"'),
-        ("go.mod", r"^\s+(\S+\.\S+/\S+) v([\d.]+)\S*$"),
-    ):
-        f = f"{folder}/{base}"
-        if f in repo.files:
-            out["manifest"] = f
-            hits = re.finditer(pattern, repo.text(f), re.M)
-            out["libraries"] = [{"name": m[1], "version": m[2], "at": repo.at(f, m.start(1))} for m in hits]
+    out["manifest"], out["libraries"] = understand.libraries(repo, folder)
     for base, pattern, label in (
         ("composer.json", r'"php": "([^"]+)"', "PHP"),
         ("Cargo.toml", r'^edition = "(\d+)"', "Rust edition"),
@@ -140,11 +132,15 @@ def tests(repo, folder):
 
 
 def readme(repo, folder):
-    f = f"{folder}/README.md"
+    f = f"{folder}/README.md" if folder else "README.md"
     for i, row in enumerate(repo.text(f).splitlines(), 1):
-        if re.match(r"[A-Z]", row):
+        if folder and row.startswith("## "):
+            break  # past the introduction, a paragraph is about one detail
+        # A README often opens with how to run it, which does not say what it is
+        if re.match(r"(?!(When|To|Run|If|You|Before|Set|In order|Note|First|From)\b)[A-Z]", row):
             rest = re.split(r"\n\s*\n", "\n".join(repo.text(f).splitlines()[i - 1 :]))[0]
-            return {"text": " ".join(rest.split()), "at": f"{f}:{i}"}
+            if rest.rstrip().endswith((".", ":")):  # a sentence, not a heading
+                return {"text": " ".join(rest.split()), "at": f"{f}:{i}"}
     return None
 
 
@@ -298,13 +294,16 @@ class Wiki:
                     out.append(f"{c['from']} is connected to it, but no call to anything it offers was found.")
         return out
 
-    def impact(self, x):
+    def impact(self, x, short=False):
         hit = self.tested(x)
         if hit is None and x not in self.pred:
             if any(c["used"] for c in self.facts[x]["needs"]):
                 return "No prediction: nothing on the map calls it"
-            return "Not worked out: the map leaves out telemetry and feature flag links"
+            return "Not known" if short else "Not worked out: the map leaves out telemetry and feature flag links"
         said = self.pred.get(x, {}).get("shopper_actions_broken", [])
+        if short:
+            n, how = len(said if hit is None else hit), "predicted" if hit is None else "tested"
+            return f"{n or 'No'} customer action{'' if n == 1 else 's'} ({how})"
         say = ", ".join(f"`{a}`" for a in (said if hit is None else hit)) or "no shopper action"
         return f"Breaks {say} ({'predicted from code' if hit is None else 'seen in an outage test'})"
 
@@ -327,7 +326,7 @@ class Wiki:
             L += [f"> {f['says']['text']}", "", f"From its own README, {link(f['says']['at'])}.", ""]
         who = f["owner"]
         L += ["## At a glance", "", "| | |", "| --- | --- |", f"| If it stops | {self.impact(x)} |"]
-        L += [f"| Importance label | {f['label'] or 'none'} |"]
+        L += [f"| Technology | {f['technology']} |", f"| Importance label | {f['label'] or 'none'} |"]
         callers = ", ".join(self.name(c["from"], "../") for c in self.callers(x))
         needs = ", ".join(self.name(c["to"], "../") for c in f["needs"] if c["used"])
         L += [f"| Called by | {callers or 'nothing on the map'} |", f"| Needs | {needs or 'nothing on the map'} |"]
@@ -336,6 +335,18 @@ class Wiki:
         L += [f"| Owner | {', '.join(who['who']) + kind + ', ' + link(who['at']) if who else nobody} |"]
         L += [f"| Who to call | {notes.get('contact') or 'not filled in'} |", ""]
 
+        picture = understand.around(x, self.facts, self.map["connections"], self.trace)
+        L += [*picture, ""] if picture else []
+        mine = [w for w in self.flows if any(x in (s.src, s.dst) for s in w["steps"])]
+        if mine:
+            L += ["## Workflows it is part of", "", "| Workflow | What it does there |", "| --- | --- |"]
+            for w in mine:
+                does = [f"{s.what} ({s.dst})" for s in w["steps"] if s.src == x]
+                asked = [f"answers {s.what}" for s in w["steps"] if s.dst == x]
+                anchor = w["name"].lower().replace(" ", "-")
+                part = ', then '.join(dict.fromkeys(asked + does))
+                L.append(f"| [{w['name']}](../../workflows.md#{anchor}) | {part} |")
+            L.append("")
         L += ["## How a journey reaches it", ""]
         trails = self.paths(x)
         for t in trails:
@@ -345,7 +356,7 @@ class Wiki:
             L.append(f"- {', '.join(steps)}")
         L += [] if trails else ["No named journey reaches it."]
 
-        L += ["", "## What it offers", ""]
+        L += ["", "## What comes in", ""]
         froms = [self.facts[c["from"]] for c in self.callers(x)]
         callers = [(c["service"], u) for c in froms if c["folder"] for u in uses(self.repo, c, f)]
         if f["offers"]:
@@ -356,7 +367,12 @@ class Wiki:
         else:
             L += ["No endpoint found by the scanner." if f["folder"] else "Not known: its source is not here."]
 
-        L += ["", "## What it needs", ""]
+        if f["inside"]:
+            L += ["", "## What is inside", "", f"{f['lines']:,} lines of code. The files that do the most:", ""]
+            L += ["| File | What it can do |", "| --- | --- |"]
+            L += [f"| {link(file)} | {', '.join(f'`{n}`' for n in names[:8])}{', ...' if len(names) > 8 else ''} |"
+                  for file, names in f["inside"]]
+        L += ["", "## What goes out", ""]
         if f["needs"]:
             L += ["| Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |"]
             L += ["| --- | --- | --- | --- | --- | --- |"]
@@ -445,8 +461,31 @@ class Wiki:
         self.here = None
         L = [f"# {title}"]
         L += ["", f"Generated from commit `{self.repo.commit[:10]}`. Built by a program; notes name their author."]
-        L += ["", "## Journeys", ""]
-        L += [f"- [{j['name']}](journeys/{j['id']}.md)" for j in self.journeys]
+        about = readme(self.repo, "")
+        L += ["", f"> {about['text']}"] if about else []
+        links = self.map["connections"]
+        L += ["", "## How it fits together", "", *understand.setup(self.facts, links, self.trace), ""]
+        L += ["Arrows point from caller to called. Dotted arrows are messages read later. Telemetry and feature flags",
+              "connect to almost everything, so they are left out."]
+        L += ["", "## Top workflows", "", "| A customer wants to | Request | Goes through |", "| --- | --- | --- |"]
+        for f in self.flows:
+            via = list(dict.fromkeys(n for s in f["steps"] for n in (s.src, s.dst)))
+            anchor = f["name"].lower().replace(" ", "-")
+            L.append(f"| [{f['name']}](workflows.md#{anchor}) | `{f['action']}` | {', '.join(via)} |")
+        L += ["", "Each link opens a diagram and every step with its line of code."]
+        for j in self.journeys:
+            L.append(f"What [{j['name'].lower()}](journeys/{j['id']}.md) can and cannot survive without.")
+        L += ["", "## What is tied together", "", "| How | Services | Why it matters |", "| --- | --- | --- |"]
+        L += [f"| {kind} | {', '.join(names)} | {why} |" for kind, names, why in self.tied]
+        often = [p for p in self.pairs or [] if p[3] >= 0.3][:6]
+        for a, b, n, share in often:
+            L.append(f"| Change together | {a}, {b} | {n} commits changed both, {share:.0%} of the quieter one's |")
+        if self.pairs is None:
+            L += ["", f"Which services change together is unknown: this copy holds only {self.commits} commits."]
+        else:
+            L += ["", *([] if often else ["No two services regularly change together."])]
+            L += [f"Changes are counted over {self.commits:,} commits, leaving out any that touch over four services.",
+                  "History before a service's folder was renamed is not counted."]
         if self.risks is not None:
             L += ["", "## What could go wrong", ""]
             L += [f"- **{risks.TITLES[r['rule']]}** ({self.name(r['service'], 'services/')}): {r['what']}."
@@ -454,23 +493,63 @@ class Wiki:
             L += ["", "Found by reading the code. [Fixes, places in the code and slow calls](what-could-go-wrong.md)."]
         if (self.out / "brief.md").exists():
             L += ["", "[What happened when it was broken on purpose](brief.md)."]
-        L += ["", "## Services", "", "| Service | If it stops | Label | Gaps |", "| --- | --- | --- | --- |"]
+        L += ["", "## Services", "", "| Service | What it is | Technology | Called by | Uses | If it stops |",
+              "| --- | --- | --- | --- | --- | --- |"]
         for x in self.pages:
-            label, gaps = self.facts[x]["label"] or "none", str(len(self.gaps(x)))
-            cells = [self.name(x, "services/"), self.impact(x), label, gaps]
+            f = self.facts[x]
+            count = [str(len(self.callers(x))), str(len([c for c in f["needs"] if c["used"]]))]
+            cells = [self.name(x, "services/"), f["is"], f["technology"], *count, self.impact(x, short=True)]
             L.append(f"| {' | '.join(cells)} |")
         rest = [x for x in self.facts if x not in self.pages]
         L += ["", f"On the map without a page yet: {', '.join(rest)}."] if rest else []
         L += ["", "The [full map](service-map.md) has every connection."]
         (self.out / "start-here.md").write_text("\n".join(L) + "\n")
 
+    def learn(self):
+        """What the code says about how the services work together. Needed before any page is written."""
+        code, links = risks.Code(self.repo.root), self.map["connections"]
+        self.trace = t = understand.Trace(self.repo, code, self.facts, links)
+        flows = [t.workflow(a) for a in self.map["actions"]]
+        self.flows = sorted((f for f in flows if f and f["steps"]), key=lambda f: -len(f["steps"]))
+        self.pairs, self.commits = understand.changed_together(self.repo, self.facts)
+        self.tied = understand.coupling(self.flows, links, t)
+        for x, f in self.facts.items():
+            base = (f["stack"]["runs_on"] or {}).get("image", "")
+            image = t.image(x) if not f["folder"] else f"{base} {x}"
+            known = understand.product(base) or understand.product(t.image(x))
+            language, tools, lines = understand.technology(self.repo, f["folder"], f["stack"]["libraries"], image)
+            f["is"] = understand.described(f["says"], f["offers"], known)
+            speaks = ["gRPC"] if any(o["kind"] == "gRPC" for o in f["offers"]) else []
+            tail = ((f["run"]["image"] or {}).get("image") if not f["folder"] else base or "").rsplit("/", 1)[-1]
+            parts = [language, *tools, *speaks] if lines else [*tools, tail]
+            f["technology"] = ", ".join(dict.fromkeys(p for p in parts if p)) or "unknown"
+            f["lines"] = lines
+            f["inside"], f["files"] = understand.inside(code, f["folder"]) if f["folder"] else ([], 0)
+
+    def workflows(self):
+        L = ["# Workflows", "", "[Start here](start-here.md)", ""]
+        L += ["What happens behind each thing a customer does, in the order the code does it. Worked out from code,",
+              "not from traffic. A step may run only sometimes, or once per item. Dotted arrows happen later.", ""]
+        for f in self.flows:
+            L += [f"## {f['name']}", "", *understand.sequence(f), "", "| # | From | To | What | In the code |"]
+            L += ["| --- | --- | --- | --- | --- |"]
+            for i, s in enumerate(f["steps"], 1):
+                ends = [self.name(s.src, "services/"), self.name(s.dst, "services/")]
+                what = s.what + (" (later)" if s.later else "")
+                L.append(f"| {i} | {' | '.join(ends)} | {what} | {self.repo.link(s.at)} |")
+            L.append("")
+        (self.out / "workflows.md").write_text("\n".join(L))
+
     def write(self, title, only):
         unknown = set(only) - set(self.facts)
         if unknown:
             sys.exit(f"Not on the map: {', '.join(sorted(unknown))}")
         self.pages = [x for x in self.facts if not only or x in only]
+        self.learn()
         for x in self.pages:
             self.service(x)
+        self.here = None
+        self.workflows()
         for j in self.journeys:
             self.journey(j)
         self.start(title)
@@ -479,14 +558,15 @@ class Wiki:
 def broken_links(repo, out):
     """Every link must lead to a page that exists, or to a real line of this exact commit."""
     bad, count = [], 0
-    for page in [out / "start-here.md", *out.glob("journeys/*.md"), *out.glob("services/*/page.md")]:
+    pages = [out / "start-here.md", out / "workflows.md", *out.glob("journeys/*.md"), *out.glob("services/*/page.md")]
+    for page in pages:
         for target in re.findall(r"\]\(([^)]+)\)", page.read_text()):
             count += 1
             if target.startswith(f"{repo.url}/blob/{repo.commit}/"):
                 f, _, line = target.split(f"/blob/{repo.commit}/")[1].partition("#L")
                 if f not in repo.files or (line and int(line) > len(repo.text(f).splitlines())):
                     bad.append(f"{page.name}: {target}")
-            elif not target.startswith("http") and not (page.parent / target).exists():
+            elif not target.startswith("http") and not (page.parent / target.partition("#")[0]).exists():
                 bad.append(f"{page.name}: {target}")
     return count, bad
 

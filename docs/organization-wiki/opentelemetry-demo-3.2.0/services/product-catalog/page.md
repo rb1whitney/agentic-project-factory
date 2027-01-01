@@ -2,26 +2,46 @@
 
 [Start here](../../start-here.md)
 
-> When this service is run the output should be similar to the following
-
-From its own README, [src/product-catalog/README.md:3](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/README.md#L3).
-
 ## At a glance
 
 | | |
 | --- | --- |
 | If it stops | Breaks `GET /api/cart`, `GET /api/products/{id}`, `GET /api/recommendations`, `POST /api/checkout` (predicted from code) |
+| Technology | Go, gRPC, PostgreSQL client |
 | Importance label | high |
 | Called by | [checkout](../checkout/page.md), [frontend](../frontend/page.md), [recommendation](../recommendation/page.md) |
 | Needs | [astronomy-db](../astronomy-db/page.md) |
 | Owner | @open-telemetry/demo-approvers (shared default, nobody specific), [.github/CODEOWNERS:5](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/.github/CODEOWNERS#L5) |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  product_catalog["product-catalog"]
+  style product_catalog stroke-width:4px
+  checkout["checkout"]
+  frontend["frontend"]
+  astronomy_db[("astronomy-db")]
+  recommendation["recommendation"]
+  checkout --> product_catalog
+  frontend --> product_catalog
+  product_catalog --> astronomy_db
+  recommendation --> product_catalog
+```
+
+## Workflows it is part of
+
+| Workflow | What it does there |
+| --- | --- |
+| [Place order](../../workflows.md#place-order) | answers GetProduct, then read (astronomy-db) |
+| [Get cart](../../workflows.md#get-cart) | answers GetProduct, then read (astronomy-db) |
+| [List recommendations](../../workflows.md#list-recommendations) | answers ListProducts, then answers GetProduct, then read (astronomy-db) |
+| [Get product](../../workflows.md#get-product) | answers GetProduct, then read (astronomy-db) |
+
 ## How a journey reaches it
 
 - [checkout](../checkout/page.md), needs product-catalog
 
-## What it offers
+## What comes in
 
 | Endpoint | Type | Declared | Called from |
 | --- | --- | --- | --- |
@@ -29,7 +49,18 @@ From its own README, [src/product-catalog/README.md:3](https://github.com/open-t
 | `ProductCatalogService.ListProducts` | gRPC | [src/product-catalog/main.go:200](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/main.go#L200) | [frontend](../frontend/page.md) [src/frontend/gateways/rpc/ProductCatalog.gateway.ts:14](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/gateways/rpc/ProductCatalog.gateway.ts#L14), [recommendation](../recommendation/page.md) [src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java:151](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/recommendation/src/main/java/oteldemo/recommendation/RecommendationService.java#L151) |
 | `ProductCatalogService.SearchProducts` | gRPC | [src/product-catalog/main.go:200](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/main.go#L200) | no caller found |
 
-## What it needs
+## What is inside
+
+901 lines of code. The files that do the most:
+
+| File | What it can do |
+| --- | --- |
+| [src/product-catalog/main.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/main.go) | `main`, `GetProduct`, `initDatabase`, `getProductFromDB`, `getProductsFromRows`, `searchProductsFromDB`, `SearchProducts`, `triggerLockContention`, ... |
+| [src/product-catalog/opamp.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/opamp.go) | `startOpAMPClient`, `prepareOpAMPIdentity`, `Debugf`, `Errorf` |
+| [src/product-catalog/otel.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/otel.go) | `initOpenTelemetry`, `initMeterProvider`, `initResource`, `initLoggerProvider`, `initTracerProvider` |
+| [src/product-catalog/flags/flags_gen.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/flags/flags_gen.go) | `String` |
+
+## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |
 | --- | --- | --- | --- | --- | --- |

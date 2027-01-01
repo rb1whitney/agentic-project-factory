@@ -11,6 +11,7 @@ From its own README, [src/opamp-server/README.md:3](https://github.com/open-tele
 | | |
 | --- | --- |
 | If it stops | Not worked out: the map leaves out telemetry and feature flag links |
+| Technology | alpine:3.25 |
 | Importance label | none |
 | Called by | nothing on the map |
 | Needs | nothing on the map |
@@ -21,11 +22,11 @@ From its own README, [src/opamp-server/README.md:3](https://github.com/open-tele
 
 No named journey reaches it.
 
-## What it offers
+## What comes in
 
 No endpoint found by the scanner.
 
-## What it needs
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 

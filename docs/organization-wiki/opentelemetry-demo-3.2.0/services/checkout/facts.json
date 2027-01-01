@@ -165,5 +165,72 @@
   "src/checkout/main_test.go",
   "src/checkout/money/money_test.go",
   "src/checkout/order_log_test.go"
- ]
+ ],
+ "is": "This service provides checkout services for the application",
+ "technology": "Go, gRPC, Kafka client",
+ "lines": 1091,
+ "inside": [
+  [
+   "src/checkout/main.go",
+   [
+    "PlaceOrder",
+    "sendToPostProcessor",
+    "main",
+    "prepareOrderItemsAndShippingQuoteFromCart",
+    "quoteShipping",
+    "shipOrder",
+    "sendOrderConfirmation",
+    "createProducerSpan",
+    "prepOrderItems",
+    "chargeCard",
+    "newFeatureFlagProvider",
+    "convertCurrency",
+    "getUserCart",
+    "mustCreateClient",
+    "emptyUserCart",
+    "mustCreateKafkaProducer",
+    "Check",
+    "Watch",
+    "mustMapEnv"
+   ]
+  ],
+  [
+   "src/checkout/kafka/producer.go",
+   [
+    "configureSecurity",
+    "CreateKafkaProducer",
+    "Begin",
+    "getTopic",
+    "Step",
+    "Printf",
+    "Println",
+    "Print",
+    "Done"
+   ]
+  ],
+  [
+   "src/checkout/money/money.go",
+   [
+    "Sum",
+    "AreEquals",
+    "Negate",
+    "signMatches",
+    "AreSameCurrency",
+    "MultiplySlow",
+    "IsPositive",
+    "IsNegative",
+    "Must",
+    "IsValid",
+    "validNanos",
+    "IsZero"
+   ]
+  ],
+  [
+   "src/checkout/flags/flags_gen.go",
+   [
+    "String"
+   ]
+  ]
+ ],
+ "files": 4
 }

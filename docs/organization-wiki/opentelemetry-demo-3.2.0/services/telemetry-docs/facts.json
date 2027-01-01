@@ -30,8 +30,154 @@
    "image": "docker.io/nginxinc/nginx-unprivileged:1.31.2-alpine3.23-otel",
    "at": "src/telemetry-docs/Dockerfile:43"
   },
-  "libraries": [],
-  "manifest": null
+  "libraries": [
+   {
+    "name": "babel",
+    "version": "2.19.0",
+    "at": "src/telemetry-docs/requirements.txt:7"
+   },
+   {
+    "name": "backrefs",
+    "version": "8.3.1",
+    "at": "src/telemetry-docs/requirements.txt:11"
+   },
+   {
+    "name": "certifi",
+    "version": "2026.11.20",
+    "at": "src/telemetry-docs/requirements.txt:20"
+   },
+   {
+    "name": "charset-normalizer",
+    "version": "3.5.3",
+    "at": "src/telemetry-docs/requirements.txt:24"
+   },
+   {
+    "name": "click",
+    "version": "8.5.1",
+    "at": "src/telemetry-docs/requirements.txt:198"
+   },
+   {
+    "name": "colorama",
+    "version": "0.4.6",
+    "at": "src/telemetry-docs/requirements.txt:202"
+   },
+   {
+    "name": "ghp-import",
+    "version": "2.1.0",
+    "at": "src/telemetry-docs/requirements.txt:206"
+   },
+   {
+    "name": "idna",
+    "version": "3.21",
+    "at": "src/telemetry-docs/requirements.txt:210"
+   },
+   {
+    "name": "jinja2",
+    "version": "3.1.6",
+    "at": "src/telemetry-docs/requirements.txt:214"
+   },
+   {
+    "name": "markdown",
+    "version": "3.11.4",
+    "at": "src/telemetry-docs/requirements.txt:220"
+   },
+   {
+    "name": "markupsafe",
+    "version": "3.0.4",
+    "at": "src/telemetry-docs/requirements.txt:227"
+   },
+   {
+    "name": "mergedeep",
+    "version": "1.3.4",
+    "at": "src/telemetry-docs/requirements.txt:382"
+   },
+   {
+    "name": "mkdocs",
+    "version": "1.6.1",
+    "at": "src/telemetry-docs/requirements.txt:388"
+   },
+   {
+    "name": "mkdocs-get-deps",
+    "version": "0.2.2",
+    "at": "src/telemetry-docs/requirements.txt:394"
+   },
+   {
+    "name": "mkdocs-material",
+    "version": "9.8.2",
+    "at": "src/telemetry-docs/requirements.txt:398"
+   },
+   {
+    "name": "mkdocs-material-extensions",
+    "version": "1.3.1",
+    "at": "src/telemetry-docs/requirements.txt:402"
+   },
+   {
+    "name": "packaging",
+    "version": "26.4",
+    "at": "src/telemetry-docs/requirements.txt:406"
+   },
+   {
+    "name": "paginate",
+    "version": "0.5.7",
+    "at": "src/telemetry-docs/requirements.txt:410"
+   },
+   {
+    "name": "pathspec",
+    "version": "1.1.1",
+    "at": "src/telemetry-docs/requirements.txt:414"
+   },
+   {
+    "name": "platformdirs",
+    "version": "4.14.9",
+    "at": "src/telemetry-docs/requirements.txt:418"
+   },
+   {
+    "name": "pygments",
+    "version": "2.21.0",
+    "at": "src/telemetry-docs/requirements.txt:422"
+   },
+   {
+    "name": "pymdown-extensions",
+    "version": "13.1.2",
+    "at": "src/telemetry-docs/requirements.txt:426"
+   },
+   {
+    "name": "python-dateutil",
+    "version": "4.0.0",
+    "at": "src/telemetry-docs/requirements.txt:430"
+   },
+   {
+    "name": "pyyaml",
+    "version": "6.0.4",
+    "at": "src/telemetry-docs/requirements.txt:434"
+   },
+   {
+    "name": "pyyaml-env-tag",
+    "version": "1.1",
+    "at": "src/telemetry-docs/requirements.txt:515"
+   },
+   {
+    "name": "requests",
+    "version": "2.34.2",
+    "at": "src/telemetry-docs/requirements.txt:519"
+   },
+   {
+    "name": "tzdata",
+    "version": "2026.6",
+    "at": "src/telemetry-docs/requirements.txt:523"
+   },
+   {
+    "name": "urllib3",
+    "version": "2.8.0",
+    "at": "src/telemetry-docs/requirements.txt:527"
+   },
+   {
+    "name": "watchdog",
+    "version": "7.1.1",
+    "at": "src/telemetry-docs/requirements.txt:531"
+   }
+  ],
+  "manifest": "src/telemetry-docs/requirements.txt"
  },
  "owner": {
   "who": [
@@ -40,5 +186,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "This service generates and hosts comprehensive documentation for the OpenTelemetry Demo's telemetry schema using OpenTelemetry Weaver, MkDocs, and nginx with OpenTelemetry instrumentation",
+ "technology": "nginx-unprivileged:1.31.2-alpine3.23-otel",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

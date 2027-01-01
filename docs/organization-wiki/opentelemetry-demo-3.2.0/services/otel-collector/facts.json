@@ -28,5 +28,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "Collects telemetry and passes it on",
+ "technology": "opentelemetry-collector-contrib:0.166.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

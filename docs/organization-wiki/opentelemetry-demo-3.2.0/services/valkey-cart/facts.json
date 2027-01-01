@@ -31,5 +31,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "In-memory data store",
+ "technology": "valkey:9.2.1-alpine3.24",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

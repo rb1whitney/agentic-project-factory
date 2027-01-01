@@ -115,5 +115,30 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "The Quote Service calculates the shipping costs, based on the number of items to be shipped",
+ "technology": "PHP, Slim",
+ "lines": 284,
+ "inside": [
+  [
+   "src/quote/app/routes.php",
+   [
+    "calculateQuote"
+   ]
+  ],
+  [
+   "src/quote/src/Application/Settings/Settings.php",
+   [
+    "get",
+    "__construct"
+   ]
+  ],
+  [
+   "src/quote/src/Application/Settings/SettingsInterface.php",
+   [
+    "get"
+   ]
+  ]
+ ],
+ "files": 3
 }

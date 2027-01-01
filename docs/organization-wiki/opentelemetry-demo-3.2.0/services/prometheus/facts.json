@@ -28,5 +28,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "Stores metrics",
+ "technology": "prometheus:v3.16.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

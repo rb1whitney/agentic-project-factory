@@ -51,5 +51,10 @@
   "specific": false,
   "at": ".github/CODEOWNERS:5"
  },
- "tests": []
+ "tests": [],
+ "is": "The Currency Service does the conversion from one currency to another",
+ "technology": "C++, gRPC",
+ "lines": 577,
+ "inside": [],
+ "files": 0
 }

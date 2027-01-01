@@ -28,5 +28,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "Feature flag service",
+ "technology": "flagd:v0.19.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

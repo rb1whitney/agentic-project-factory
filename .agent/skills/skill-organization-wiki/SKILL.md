@@ -47,6 +47,7 @@ Programs collect the facts. AI may explain them, never add to them.
 | What does an app use in each environment? | `deploy.py` | `environments.md` |
 | How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |
 | Which service calls which? | `svcmap.py`, `infer.py` | `service-map.md`, `inferred.json` |
+| How does the whole system work? | `wiki.py`, `understand.py` | `start-here.md` with a diagram, `workflows.md` step by step |
 | What does one service do, and who depends on it? | `wiki.py` | `start-here.md`, journeys and service pages |
 | What could lose money, orders or uptime? | `risks.py` | `what-could-go-wrong.md`, from code alone in seconds |
 | What is this app, its risks and its assets? | `scan.py`, `orgwiki.py` | `README.md`, `risk.md`, `assets.md`, `facts.jsonl` |
@@ -80,6 +81,8 @@ To see a finished one first, open `docs/organization-wiki/opentelemetry-demo-3.2
 - Compose is the only source for a map of many services. Kubernetes manifests are read for one app at a time.
 - Kustomize components picked in tfvars are found only in the layout `base/`, `components/`, `clouds/`, `overlays/`.
 - Crossplane patch sets and most transforms are not supported. The script stops and names the one it met.
+- Workflows come from matching a call to the function that answers it. Calls made through reflection or a name built at
+  run time are missed, and steps that run only sometimes look like the rest.
 - `risks.py` knows seven patterns. It is a list of likely problems to check, and a clean result proves nothing.
 - `risks.py` skips time limits for a service that sets any client timeout, so it can miss a call that has none.
 - `infer.py` found 20 of 23 links seen in traffic in the OpenTelemetry demo 3.2.0. Expect it to miss some.

@@ -7,21 +7,38 @@
 | | |
 | --- | --- |
 | If it stops | Breaks `POST /api/cart`, `GET /api/cart`, `POST /api/checkout` (seen in an outage test) |
+| Technology | valkey:9.2.1-alpine3.24 |
 | Importance label | none |
 | Called by | [cart](../cart/page.md) |
 | Needs | nothing on the map |
 | Owner | not ours: a ready-made image |
 | Who to call | not filled in |
 
+```mermaid
+flowchart LR
+  valkey_cart["valkey-cart"]
+  style valkey_cart stroke-width:4px
+  cart["cart"]
+  cart --> valkey_cart
+```
+
+## Workflows it is part of
+
+| Workflow | What it does there |
+| --- | --- |
+| [Place order](../../workflows.md#place-order) | answers read, then answers save |
+| [Get cart](../../workflows.md#get-cart) | answers read |
+| [Add item](../../workflows.md#add-item) | answers read, then answers save |
+
 ## How a journey reaches it
 
 - [checkout](../checkout/page.md), needs [cart](../cart/page.md), needs valkey-cart
 
-## What it offers
+## What comes in
 
 Not known: its source is not here.
 
-## What it needs
+## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
 

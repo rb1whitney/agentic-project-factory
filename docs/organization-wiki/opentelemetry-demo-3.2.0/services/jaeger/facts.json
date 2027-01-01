@@ -28,5 +28,10 @@
   "manifest": null
  },
  "owner": null,
- "tests": []
+ "tests": [],
+ "is": "Stores and shows traces",
+ "technology": "jaeger:2.23.0",
+ "lines": 0,
+ "inside": [],
+ "files": 0
 }

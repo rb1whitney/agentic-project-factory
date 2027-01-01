@@ -42,8 +42,44 @@
    "image": "mcr.microsoft.com/dotnet/aspnet:11.0.1",
    "at": "src/accounting/Dockerfile:36"
   },
-  "libraries": [],
-  "manifest": null
+  "libraries": [
+   {
+    "name": "Confluent.Kafka",
+    "version": "2.16.0",
+    "at": "src/accounting/Accounting.csproj:13"
+   },
+   {
+    "name": "EFCore.NamingConventions",
+    "version": "11.0.0",
+    "at": "src/accounting/Accounting.csproj:14"
+   },
+   {
+    "name": "Google.Protobuf",
+    "version": "3.36.2",
+    "at": "src/accounting/Accounting.csproj:15"
+   },
+   {
+    "name": "Grpc.Tools",
+    "version": "2.86.0",
+    "at": "src/accounting/Accounting.csproj:16"
+   },
+   {
+    "name": "Microsoft.Extensions.Logging",
+    "version": "11.0.0",
+    "at": "src/accounting/Accounting.csproj:20"
+   },
+   {
+    "name": "Npgsql.EntityFrameworkCore.PostgreSQL",
+    "version": "11.0.0",
+    "at": "src/accounting/Accounting.csproj:21"
+   },
+   {
+    "name": "OpenTelemetry.AutoInstrumentation",
+    "version": "1.20.0",
+    "at": "src/accounting/Accounting.csproj:22"
+   }
+  ],
+  "manifest": "src/accounting/Accounting.csproj"
  },
  "owner": {
   "who": [
@@ -56,5 +92,43 @@
   "src/accounting/tests/Accounting.Tests.csproj",
   "src/accounting/tests/ConsumerTests.cs",
   "src/accounting/tests/packages.lock.json"
- ]
+ ],
+ "is": "This service consumes new orders from a Kafka topic",
+ "technology": "C#, Entity Framework, Kafka client, PostgreSQL client",
+ "lines": 427,
+ "inside": [
+  [
+   "src/accounting/Consumer.cs",
+   [
+    "BuildConfig",
+    "ProcessMessage",
+    "ExecuteAsync",
+    "BuildConsumer",
+    "Consumer",
+    "OnConfiguring",
+    "Dispose"
+   ]
+  ],
+  [
+   "src/accounting/Log.cs",
+   [
+    "OrderReceivedMessage",
+    "ConsumeError",
+    "DuplicateOrderSkipped",
+    "KafkaConnecting",
+    "OrderParsingFailed",
+    "ConsumerClosing"
+   ]
+  ],
+  [
+   "src/accounting/Helpers.cs",
+   [
+    "FilterRelevant",
+    "OutputInOrder",
+    "SecretsPattern",
+    "IsSensitive"
+   ]
+  ]
+ ],
+ "files": 3
 }
