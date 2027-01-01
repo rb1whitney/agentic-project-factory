@@ -60,6 +60,17 @@ flowchart LR
 | [src/product-catalog/otel.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/otel.go) | `initOpenTelemetry`, `initMeterProvider`, `initResource`, `initLoggerProvider`, `initTracerProvider` |
 | [src/product-catalog/flags/flags_gen.go](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/product-catalog/flags/flags_gen.go) | `String` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["main.go"]
+  p1["opamp.go"]
+  p2["otel.go"]
+  p0 --> p1
+  p0 --> p2
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |

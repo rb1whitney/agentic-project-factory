@@ -15,6 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import decisions
 import risks
 import svcmap
 import understand
@@ -367,11 +368,13 @@ class Wiki:
         else:
             L += ["No endpoint found by the scanner." if f["folder"] else "Not known: its source is not here."]
 
+        inner = understand.parts(x, self.code, self.trace) if f["folder"] else []
         if f["inside"]:
             L += ["", "## What is inside", "", f"{f['lines']:,} lines of code. The files that do the most:", ""]
             L += ["| File | What it can do |", "| --- | --- |"]
             L += [f"| {link(file)} | {', '.join(f'`{n}`' for n in names[:8])}{', ...' if len(names) > 8 else ''} |"
                   for file, names in f["inside"]]
+            L += ["", "Which file uses which:", "", *inner] if inner else []
         L += ["", "## What goes out", ""]
         if f["needs"]:
             L += ["| Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |"]
@@ -467,6 +470,12 @@ class Wiki:
         L += ["", "## How it fits together", "", *understand.setup(self.facts, links, self.trace), ""]
         L += ["Arrows point from caller to called. Dotted arrows are messages read later. Telemetry and feature flags",
               "connect to almost everything, so they are left out."]
+        first = sorted(self.pages, key=lambda x: -self.weight(x)[0])
+        L += ["", "To zoom in: this picture, then a service's page, then the files inside it, then the line of code."]
+        L += ["", "## Read these first", ""]
+        L += ["Ranked by risks found, what stops with them, and how many services use them.", ""]
+        L += [f"{i}. {self.name(x, 'services/')}: {self.weight(x)[1]}"
+              for i, x in enumerate(first[:5], 1) if self.weight(x)[0]]
         L += ["", "## Top workflows", "", "| A customer wants to | Request | Goes through |", "| --- | --- | --- |"]
         for f in self.flows:
             via = list(dict.fromkeys(n for s in f["steps"] for n in (s.src, s.dst)))
@@ -475,6 +484,10 @@ class Wiki:
         L += ["", "Each link opens a diagram and every step with its line of code."]
         for j in self.journeys:
             L.append(f"What [{j['name'].lower()}](journeys/{j['id']}.md) can and cannot survive without.")
+        known = sum(1 for c in self.choices if c.get("why"))
+        L += ["", "## Decisions", "", f"[{len(self.choices)} choices the code shows](decisions.md), "
+              "what each costs, and the reason "
+              f"where someone wrote one ({known} of them)."]
         L += ["", "## What is tied together", "", "| How | Services | Why it matters |", "| --- | --- | --- |"]
         L += [f"| {kind} | {', '.join(names)} | {why} |" for kind, names, why in self.tied]
         often = [p for p in self.pairs or [] if p[3] >= 0.3][:6]
@@ -495,7 +508,7 @@ class Wiki:
             L += ["", "[What happened when it was broken on purpose](brief.md)."]
         L += ["", "## Services", "", "| Service | What it is | Technology | Called by | Uses | If it stops |",
               "| --- | --- | --- | --- | --- | --- |"]
-        for x in self.pages:
+        for x in first:
             f = self.facts[x]
             count = [str(len(self.callers(x))), str(len([c for c in f["needs"] if c["used"]]))]
             cells = [self.name(x, "services/"), f["is"], f["technology"], *count, self.impact(x, short=True)]
@@ -508,11 +521,17 @@ class Wiki:
     def learn(self):
         """What the code says about how the services work together. Needed before any page is written."""
         code, links = risks.Code(self.repo.root), self.map["connections"]
+        self.code = code
         self.trace = t = understand.Trace(self.repo, code, self.facts, links)
         flows = [t.workflow(a) for a in self.map["actions"]]
         self.flows = sorted((f for f in flows if f and f["steps"]), key=lambda f: -len(f["steps"]))
         self.pairs, self.commits = understand.changed_together(self.repo, self.facts)
-        self.tied = understand.coupling(self.flows, links, t)
+        folders = {x: f["folder"] for x, f in self.facts.items() if f["folder"]}
+        mine = {x: [f for f in self.repo.files if f.startswith(d + "/")] for x, d in folders.items()}
+        self.tables = {x: decisions.tables(self.repo.text, files) for x, files in mine.items()}
+        self.said = [(x, at, text) for x, files in mine.items() for at, text in decisions.stated(self.repo.text, files)]
+        self.choices = decisions.visible(self.facts, links, t, self.risks or [], self.tables)
+        self.tied = understand.coupling(self.flows, links, t, self.tables)
         for x, f in self.facts.items():
             base = (f["stack"]["runs_on"] or {}).get("image", "")
             image = t.image(x) if not f["folder"] else f"{base} {x}"
@@ -540,6 +559,38 @@ class Wiki:
             L.append("")
         (self.out / "workflows.md").write_text("\n".join(L))
 
+    def weight(self, x):
+        """How much a service deserves attention, with the reasons: (score, text)"""
+        ways = sum(1 for r in self.risks or [] if r["service"] == x and r["rule"] != "no-time-limit")
+        hit = self.tested(x)
+        broken = len(self.pred.get(x, {}).get("shopper_actions_broken", []) if hit is None else hit)
+        used = len(self.callers(x))
+        why = [f"{ways} way{'s' * (ways != 1)} to lose money, orders or data"] if ways else []
+        why += [f"{broken} customer action{'s stop' if broken != 1 else ' stops'} with it"] if broken else []
+        why += [f"{used} service{'s use' if used != 1 else ' uses'} it"] if used else []
+        return 3 * ways + broken + used, "; ".join(why)
+
+    def decided(self):
+        link = self.repo.link
+        L = ["# Decisions", "", "[Start here](start-here.md)", ""]
+        L += ["Choices the code shows, and what each one costs. A reason is given only where someone wrote one",
+              "down. \"Not recorded\" does not mean it was a mistake.", "", "## Choices in the code", ""]
+        L += ["| Choice | Services | What it costs | Why | Line last changed by |", "| --- | --- | --- | --- | --- |"]
+        for c in self.choices:
+            f, _, line = c["at"].rpartition(":")
+            why = c.get("why") or decisions.written_reason(self.repo.text(f).splitlines(), int(line))
+            if why:
+                where = why.get("at") or f"{f}:{why['line']}"
+                why = '"' + why["text"].replace("|", "/") + '" ' + link(where)
+            last = decisions.last_change(self.repo.root, c["at"])
+            last = f"{last['subject']}, {last['date']}".replace("|", "/") if last else "unknown: no history here"
+            who = ", ".join(self.name(x, "services/") for x in c["who"])
+            L.append(f"| {c['choice']} | {who} | {c['cost']} | {why or 'Not recorded'} | {last}, {link(c['at'])} |")
+        kept = [(x, at, text) for x, at, text in self.said if x in self.pages]
+        L += ["", "## Other reasons people wrote in the code", ""]
+        L += [f"- {self.name(x, 'services/')}: \"{text}\" {link(at)}" for x, at, text in kept] or ["None found."]
+        (self.out / "decisions.md").write_text("\n".join([*L, ""]))
+
     def write(self, title, only):
         unknown = set(only) - set(self.facts)
         if unknown:
@@ -550,6 +601,7 @@ class Wiki:
             self.service(x)
         self.here = None
         self.workflows()
+        self.decided()
         for j in self.journeys:
             self.journey(j)
         self.start(title)
@@ -558,7 +610,8 @@ class Wiki:
 def broken_links(repo, out):
     """Every link must lead to a page that exists, or to a real line of this exact commit."""
     bad, count = [], 0
-    pages = [out / "start-here.md", out / "workflows.md", *out.glob("journeys/*.md"), *out.glob("services/*/page.md")]
+    pages = [out / f"{n}.md" for n in ("start-here", "workflows", "decisions")]
+    pages += [*out.glob("journeys/*.md"), *out.glob("services/*/page.md")]
     for page in pages:
         for target in re.findall(r"\]\(([^)]+)\)", page.read_text()):
             count += 1

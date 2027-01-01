@@ -72,6 +72,44 @@ No endpoint found by the scanner.
 | [src/frontend/components/ProductCard/ProductCard.tsx](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/components/ProductCard/ProductCard.tsx) | `ProductCard`, `getImageWithHeaders` |
 | [src/frontend/components/CartItems/CartItems.tsx](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/frontend/components/CartItems/CartItems.tsx) | `ductList`, `queryFn` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["cart.ts"]
+  p1["Cart.gateway.ts"]
+  p2["Ad.provider.tsx"]
+  p3["Api.gateway.ts"]
+  p4["ProductCatalog.service.ts"]
+  p5["ProductCatalog.gateway.ts"]
+  p6["CartItems.tsx"]
+  p7["Footer.tsx"]
+  p8["useClientValue.ts"]
+  p9["PlatformFlag.tsx"]
+  p10["Currency.gateway.ts"]
+  p11["currency.ts"]
+  p12["data.ts"]
+  p13["Ad.gateway.ts"]
+  p14["index.ts"]
+  p15["index.ts"]
+  p16["recommendations.ts"]
+  p17["Recommendations.gateway.ts"]
+  p0 --> p1
+  p2 --> p3
+  p4 --> p5
+  p6 --> p3
+  p7 --> p8
+  p9 --> p8
+  p4 --> p10
+  p0 --> p4
+  p11 --> p10
+  p12 --> p13
+  p14 --> p4
+  p15 --> p4
+  p16 --> p17
+  p16 --> p4
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |

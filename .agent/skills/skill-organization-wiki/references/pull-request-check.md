@@ -19,3 +19,17 @@ In CI, check out every repository that `deployments.yaml` names, at the same rel
 folder itself is ignored by git.
 
 It compares files. It cannot tell whether a change is right, only that the connections changed.
+
+## Architecture check
+
+Works on any repository, with no wiki or service map needed:
+
+```bash
+.venv/bin/python .agent/skills/skill-organization-wiki/scripts/review.py . origin/main..HEAD --record docs/decisions
+```
+
+- It reports new ways to lose money, orders or data, newly shared tables, and calls with no time limit.
+- Add `-f compose.yaml` to compare connections between services as well.
+- `--record` drafts a numbered decision record. The reason comes from a comment beside the code. If there is none, the
+  author fills it in, because a script cannot know it.
+- It only warns. `--fail` exits 1 for a new way to lose money, orders or data. Try it as a warning first.

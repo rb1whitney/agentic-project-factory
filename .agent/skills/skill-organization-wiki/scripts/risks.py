@@ -322,6 +322,7 @@ def service_risks(code, service, files, limited):
             first.start,
             [(e.file, e.start) for e in rest],
         )
+        risks[-1]["calls"] = {e.name: f"{e.file}:{code.line(e.file, e.start)}" for e in (first, *rest)}
     return risks
 
 
@@ -388,6 +389,22 @@ def find_services(files):
     }
 
 
+def outside(repo, services):
+    """{service: {call: where}}: everything each service asks of something outside itself."""
+    code, out = Code(repo), {}
+    for name, folder in services.items():
+        fns = [x for f, all_ in code.functions.items() for x in all_
+               if not HAS_DEFAULT.search(code.raw[f].decode(errors="ignore"))  # never judged, so never "fixed"
+               and (folder in ("", ".") or f.startswith(folder.rstrip("/") + "/"))]
+        local = collections.defaultdict(list)
+        for x in fns:
+            if x.name and has_body(x):
+                local[x.name].append(x)
+        made = (direct(code, x, start, end, call, text, local) for x in fns for end, start, call, text in x.calls)
+        out[name] = {e.name: f"{e.file}:{code.line(e.file, e.start)}" for e in made if e}
+    return out
+
+
 def scan(repo, services=None, actions=None):
     """services: {name: folder}. actions: {name: [what customers lose if it stops]}, for ranking."""
     files = subprocess.run(
@@ -401,10 +418,22 @@ def scan(repo, services=None, actions=None):
         limited = any(SET_ELSEWHERE.search((repo / f).read_text(errors="ignore")) for f in mine)
         risks += service_risks(code, name, mine, limited)
         risks += setting_risks(lambda f: (repo / f).read_text(errors="ignore"), name, mine)
+    import decisions
+
     for r in risks:
+        f, _, line = r["at"][0].rpartition(":")
+        why = decisions.written_reason((repo / f).read_text(errors="ignore").splitlines(), int(line))
+        r["why"] = {"text": why["text"], "at": f"{f}:{why['line']}"} if why else None
         r["customer_actions"] = actions.get(r["service"], [])
     risks.sort(key=lambda r: (ORDER.index(r["rule"]), -len(r["customer_actions"]), r["service"], r["at"]))
     return risks, len(files), len(services)
+
+
+def purpose(r, link):
+    """A comment with a reason means someone chose this. No comment means nobody can tell, not that it was a slip."""
+    if not r["why"]:
+        return "Reason not recorded"
+    return f"Yes: \"{r['why']['text'].replace('|', '/')}\" {link(r['why']['at'])}"
 
 
 def page(risks, link, counted):
@@ -418,9 +447,11 @@ def page(risks, link, counted):
     ]
     L += [f"{counted}.", "", "## Lost money, orders or data", ""]
     if top:
-        L += ["| Risk | Service | What happens | Fix | Where |", "| --- | --- | --- | --- | --- |"]
+        L += ["| Risk | Service | What happens | Chosen on purpose? | Fix | Where |"]
+        L += ["| --- | --- | --- | --- | --- | --- |"]
         L += [
-            f"| {TITLES[r['rule']]} | {r['service']} | {r['what']} | {r['fix']} | {', '.join(map(link, r['at']))} |"
+            f"| {TITLES[r['rule']]} | {r['service']} | {r['what']} | {purpose(r, link)} | {r['fix']} "
+            f"| {', '.join(map(link, r['at']))} |"
             for r in top
         ]
     else:

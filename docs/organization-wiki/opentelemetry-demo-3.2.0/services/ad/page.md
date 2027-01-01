@@ -53,6 +53,15 @@ No named journey reaches it.
 | [src/ad/src/main/java/oteldemo/problempattern/CPULoad.java](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/ad/src/main/java/oteldemo/problempattern/CPULoad.java) | `spawnLoadWorkers`, `execute`, `stopWorkers`, `getInstance`, `run`, `setShouldRun` |
 | [src/ad/src/main/java/oteldemo/problempattern/MemoryUtils.java](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/ad/src/main/java/oteldemo/problempattern/MemoryUtils.java) | `getHeapUsage`, `getObjectPendingFinalizationCount`, `MemoryUtils` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["AdService.java"]
+  p1["CPULoad.java"]
+  p0 --> p1
+```
+
 ## What goes out
 
 No other service on the map. Telemetry and feature flags are left out.
