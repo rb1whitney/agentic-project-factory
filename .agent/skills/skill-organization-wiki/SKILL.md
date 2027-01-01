@@ -58,6 +58,8 @@ Read it from the outside in:
 | What does this pull request change about the architecture? | `review.py` | New dependencies, shared tables, lost time limits and new risks, with a draft decision record |
 | Which choices does the code show, and why? | `wiki.py`, `decisions.py` | `decisions.md`; says "not recorded" when nobody wrote a reason |
 | What does this pull request change for its databases? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
+| How do I show this to someone in two minutes? | `showcase.py` | `showcase.html`: a map to click, a box to ask questions, and every service in one table. No server, no AI. For Compose systems with `journeys` only |
+| What breaks if X stops, answered now? | `showcase.py WIKI_DIR --ask "..."` | An answer that follows the links, marked tested, from code, predicted, settings only, written by people or unknown; `--json` for an agent |
 | What uses X, and what does Y use? | `connections.py` | One list from every scanner, with how each row is known |
 | What does an app use in each environment? | `deploy.py` | `environments.md` |
 | How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |
