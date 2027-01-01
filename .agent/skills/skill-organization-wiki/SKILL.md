@@ -42,7 +42,9 @@ Programs collect the facts. AI may explain them, never add to them.
 | Question | Script | Result |
 | :--- | :--- | :--- |
 | Rebuild everything | `refresh.py` | All pages below, for each system in `wiki.yaml` |
-| What does this pull request change? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
+| What does this pull request change about the architecture? | `review.py` | New dependencies, shared tables, lost time limits and new risks, with a draft decision record |
+| Which choices does the code show, and why? | `decisions.py` | `decisions.md`; says "not recorded" when nobody wrote a reason |
+| What does this pull request change for its databases? | `compare.py` | Before and after per environment; `--fail` exits 1 if a database gets worse |
 | What uses X, and what does Y use? | `connections.py` | One list from every scanner, with how each row is known |
 | What does an app use in each environment? | `deploy.py` | `environments.md` |
 | How can an app be deployed? | `discover.py` | `deployments.yaml`, with what it could not place under `check_by_hand` |

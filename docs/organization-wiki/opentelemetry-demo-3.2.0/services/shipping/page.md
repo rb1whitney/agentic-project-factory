@@ -60,6 +60,20 @@ flowchart LR
 | [src/shipping/src/healthcheck.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/healthcheck.rs) | `main` |
 | [src/shipping/src/shipping_service/tracking.rs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/shipping/src/shipping_service/tracking.rs) | `create_tracking_id` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["main.rs"]
+  p1["telemetry_conf.rs"]
+  p2["shipping_service.rs"]
+  p3["quote.rs"]
+  p4["tracking.rs"]
+  p0 --> p1
+  p2 --> p3
+  p2 --> p4
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |

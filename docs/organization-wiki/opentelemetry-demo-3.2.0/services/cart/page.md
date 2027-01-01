@@ -63,6 +63,19 @@ flowchart LR
 | [src/cart/src/services/CartService.cs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/cart/src/services/CartService.cs) | `EmptyCart`, `GetCart`, `AddItem`, `CartService` |
 | [src/cart/src/OpAmpClientSetup.cs](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/cart/src/OpAmpClientSetup.cs) | `StartAsync` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["CartService.cs"]
+  p1["ValkeyCartStore.cs"]
+  p2["ValkeyMemoryPressure.cs"]
+  p3["ValkeyMemoryPressureService.cs"]
+  p0 --> p1
+  p1 --> p2
+  p3 --> p1
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |

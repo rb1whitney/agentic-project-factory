@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 
+import decisions
 import risks
 
 LANGUAGES = {
@@ -280,6 +281,27 @@ def around(name, facts, connections, trace):
     return [*L, "```"]
 
 
+def parts(name, code, trace, most=14):
+    """A Mermaid picture of the files inside one service and which use which. Empty when there is nothing to show."""
+    uses = collections.Counter()
+    for fns in trace.local[name].values():
+        for fn in fns:
+            for _, _, call, _ in fn.calls:
+                hit, owner = risks.resolve(call, fn, trace.local[name]), call.rpartition(".")[0].split(".")[-1].lower()
+                if not hit or hit.file == fn.file:
+                    continue
+                # `list.add` is not our own add(): the owner must name the file or folder it lives in
+                home = re.sub(r"[^a-z0-9/]", "", hit.file.rsplit(".", 1)[0].lower()).split("/")[-2:]
+                if not owner or any(re.sub(r"[^a-z0-9]", "", owner) in h for h in home):
+                    uses[(fn.file, hit.file)] += 1
+    top = [pair for pair, _ in uses.most_common(most)]
+    if not top:
+        return []
+    files = {f: f"p{i}" for i, f in enumerate(dict.fromkeys(f for pair in top for f in pair))}
+    L = ["```mermaid", "flowchart LR"] + [f'  {i}["{f.split("/")[-1]}"]' for f, i in files.items()]
+    return [*L, *(f"  {files[a]} --> {files[b]}" for a, b in top), "```"]
+
+
 def changed_together(repo, facts, least=5):
     """Pairs of services that the same commits keep changing. None when the copy holds too little history."""
     log = subprocess.run(
@@ -305,7 +327,7 @@ def is_data(trace, name):
     return (product(trace.image(name)) or ("", ""))[1] == "data"
 
 
-def coupling(flows, connections, trace):
+def coupling(flows, connections, trace, tables_of):
     """What cannot be changed or stopped on its own, strongest first: (kind, services, why)."""
     out, operations = [], collections.defaultdict(set)
     for flow in flows:
@@ -319,13 +341,21 @@ def coupling(flows, connections, trace):
             shared[c["to"]].add(c["from"])
     for store, users in shared.items():
         if len(users) > 1:
-            out.append(
-                (
-                    "Shared database",
-                    sorted(users),
-                    f"both use {store}, so a change to its tables or an outage can hit each of them",
+            common, which = decisions.sharing(sorted(users), tables_of)
+            if common:
+                out.insert(
+                    0,
+                    (
+                        "Shared tables",
+                        sorted(users),
+                        f"all use {which} in {store}, so changing it can break each of them",
+                    ),
                 )
-            )
+            else:
+                known = "but not the same tables" if common is False else "and which tables each uses could not be read"
+                out.append(
+                    ("Shared database", sorted(users), f"all use {store}, {known}. If it stops, all of them stop")
+                )
     for (a, b), names in sorted(operations.items(), key=lambda x: -len(x[1])):
         if (b, a) in operations and a < b:
             out.append(("Call each other", [a, b], "neither can be released or stopped alone"))

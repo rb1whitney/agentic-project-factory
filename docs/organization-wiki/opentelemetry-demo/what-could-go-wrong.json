@@ -10,6 +10,7 @@
     "src/checkout/main.go:267",
     "src/checkout/main.go:290"
    ],
+   "why": null,
    "customer_actions": [
     "POST /api/checkout"
    ]
@@ -22,6 +23,7 @@
    "at": [
     "src/checkout/main.go:519"
    ],
+   "why": null,
    "customer_actions": [
     "POST /api/checkout"
    ]
@@ -34,6 +36,7 @@
    "at": [
     "src/accounting/Consumer.cs:169"
    ],
+   "why": null,
    "customer_actions": []
   },
   {
@@ -44,6 +47,7 @@
    "at": [
     "src/checkout/main.go:304"
    ],
+   "why": null,
    "customer_actions": [
     "POST /api/checkout"
    ]
@@ -68,6 +72,22 @@
     "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:19",
     "src/frontend/gateways/rpc/Recommendations.gateway.ts:14"
    ],
+   "calls": {
+    "AddItem": "src/frontend/gateways/rpc/Cart.gateway.ts:19",
+    "EmptyCart": "src/frontend/gateways/rpc/Cart.gateway.ts:24",
+    "PlaceOrder": "src/frontend/gateways/rpc/Checkout.gateway.ts:14",
+    "request": "src/frontend/utils/Request.ts:22",
+    "getImageWithHeaders": "src/frontend/components/ProductCard/ProductCard.tsx:16",
+    "get-quote": "src/frontend/gateways/http/Shipping.gateway.ts:31",
+    "GetAds": "src/frontend/gateways/rpc/Ad.gateway.ts:14",
+    "GetCart": "src/frontend/gateways/rpc/Cart.gateway.ts:14",
+    "Convert": "src/frontend/gateways/rpc/Currency.gateway.ts:14",
+    "GetSupportedCurrencies": "src/frontend/gateways/rpc/Currency.gateway.ts:19",
+    "ListProducts": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:14",
+    "GetProduct": "src/frontend/gateways/rpc/ProductCatalog.gateway.ts:19",
+    "ListRecommendations": "src/frontend/gateways/rpc/Recommendations.gateway.ts:14"
+   },
+   "why": null,
    "customer_actions": [
     "GET /api/cart",
     "GET /api/data",
@@ -91,6 +111,16 @@
     "src/checkout/main.go:483",
     "src/checkout/main.go:500"
    ],
+   "calls": {
+    "EmptyCart": "src/checkout/main.go:473",
+    "Charge": "src/checkout/main.go:519",
+    "ship-order": "src/checkout/main.go:573",
+    "get-quote": "src/checkout/main.go:436",
+    "GetCart": "src/checkout/main.go:465",
+    "GetProduct": "src/checkout/main.go:483",
+    "Convert": "src/checkout/main.go:500"
+   },
+   "why": null,
    "customer_actions": [
     "POST /api/checkout"
    ]

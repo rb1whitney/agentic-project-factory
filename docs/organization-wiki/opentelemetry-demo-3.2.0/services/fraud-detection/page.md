@@ -50,6 +50,17 @@ No endpoint found by the scanner.
 | [src/fraud-detection/src/main/kotlin/frauddetection/KafkaSecurity.kt](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/fraud-detection/src/main/kotlin/frauddetection/KafkaSecurity.kt) | `configureKafkaSecurity`, `jaasEscape` |
 | [src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/fraud-detection/src/main/java/frauddetection/OrderMetrics.java) | `record`, `OrderMetrics` |
 
+Which file uses which:
+
+```mermaid
+flowchart LR
+  p0["main.kt"]
+  p1["OrderMetrics.java"]
+  p2["KafkaSecurity.kt"]
+  p0 --> p1
+  p0 --> p2
+```
+
 ## What goes out
 
 | Service | If that fails | Address set | Address used | Calls it makes | Seen in traffic |
