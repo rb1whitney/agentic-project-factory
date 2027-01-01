@@ -47,6 +47,7 @@ td button { padding: 2px 8px; white-space: nowrap; } td.num { font-variant-numer
 <h1 id="title"></h1>
 <p id="says"></p>
 <p class="soft" id="counts"></p>
+<p class="soft" id="current"></p>
 <label for="q">Ask about a service</label>
 <form id="form"><input id="q" autocomplete="off"><button>Ask</button></form>
 <div class="chips" id="chips"></div>
@@ -147,6 +148,7 @@ function draw() {
 }
 
 $("title").textContent = D.title; $("says").textContent = D.says;
+$("current").textContent = D.current;
 $("counts").textContent = `${D.board.length} services, ${D.links.length} links confirmed in code, ${D.actions} customer actions, ` +
   `${D.all_risks.rows.filter(r => r.basis !== "unknown").length} risks found. ${D.tested.length} outages tested.`;
 $("foot").textContent = `Built by a program from commit ${D.commit.slice(0, 10)}. It shows what the code says, not what is running now. It lists weaknesses, so check who may see it before you share it.`;

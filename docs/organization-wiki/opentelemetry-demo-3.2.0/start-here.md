@@ -1,5 +1,7 @@
 # OpenTelemetry demo shop 3.2.0
 
+**How current is this?** Built from 3.2.0 (`a099e92e31`, 2026-12-10). Newer code (`a062719f84`, 2026-12-29) has 85 commits that this page does not cover. No longer found there: messages lost in an outage (checkout).
+
 Generated from commit `a099e92e31`. Built by a program; notes name their author.
 
 > This repository contains the OpenTelemetry Astronomy Shop, a microservice-based distributed system intended to illustrate the implementation of OpenTelemetry in a near real-world environment.

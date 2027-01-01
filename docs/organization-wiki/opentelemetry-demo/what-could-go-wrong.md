@@ -1,5 +1,7 @@
 # What could go wrong
 
+**How current is this?** Built from `a062719f84`, 2026-12-29. That includes the newest code in the local copy.
+
 Found by reading the code, by fixed rules. Nothing was run, so treat each as likely, not proven.
 
 21 services, 216 files.

@@ -236,6 +236,7 @@ def build(folder, address=""):
     asks = [{"text": r["what"], "service": r["service"], "at": r["at"][:1]} for r in top if not r.get("why")]
     return {
         "title": title[1] if title else folder.name, "says": says[1] if says else "", "commit": raw["commit"],
+        "current": load(folder / "freshness.json", {}).get("says", "").replace("*", "").replace("`", ""),
         "labels": LABELS,
         "source": f"{source}/blob/{raw['commit']}/" if source else "",
         "services": sorted(raw["services"], key=lambda n: (-len(n), n)),
