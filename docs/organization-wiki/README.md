@@ -1,6 +1,11 @@
 # Organization wiki: what it finds in a system you have never seen
 
-Scripts read a system's code and explain what depends on what, what breaks, and where money or orders can be lost. This page shows the results on a public shop, the [OpenTelemetry demo](https://github.com/open-telemetry/opentelemetry-demo) 3.2.0, with 28 services.
+Scripts read a system's code and explain what depends on what, what breaks, and where money or orders can be lost. This page shows the results on a public shop, the [OpenTelemetry demo](https://github.com/open-telemetry/opentelemetry-demo) 3.2.0, with 28 services. That was the latest release on 1 January 2027.
+
+**Does it still hold in newer code?** Checked against commit `a062719f`, 85 commits after 3.2.0:
+
+- **Double charge:** yes. The same test gives the same result.
+- **Orders lost when Kafka stops:** the cause has been changed. Checkout now [waits for Kafka to confirm](https://github.com/open-telemetry/opentelemetry-demo/blob/a062719f847b8875b3ca0ce4fdf9b83f7ec5adbc/src/checkout/kafka/producer.go#L83) and retries, and the scripts no longer flag it. The outage test has not been repeated on that code.
 
 ## The main finding: one failed step can charge a customer twice
 
@@ -13,9 +18,9 @@ Checkout charges the card before the shipment is booked. If booking fails, a cus
 | **Book shipping** | **Paid, error returned, no refund step** | [main.go:283](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L283) |
 | Empty cart | Ignored, not logged | [main.go:297](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L297) |
 | Send email | Logged, order continues | [main.go:326](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L326) |
-| **Send to Kafka** | **Shopper sees success, but the order can vanish** | [main.go:343](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L343) |
+| **Send to Kafka** | **Shopper sees success, but the order can vanish (3.2.0 only; changed since)** | [main.go:343](https://github.com/open-telemetry/opentelemetry-demo/blob/a099e92e31106ccd7466378655365bcafbfd5ccf/src/checkout/main.go#L343) |
 
-Checkout has 5 of the 7 risks found in the whole system.
+Checkout has 5 of the 7 risks found in 3.2.0.
 
 **Ask the team:** Who refunds a failed shipment? Can each order carry one charge key? Who would notice missing orders?
 
@@ -38,7 +43,7 @@ Run it yourself: [double_charge_test.go](opentelemetry-demo-3.2.0/evidence/doubl
 Five services were really stopped, one at a time, after the predictions were fixed.
 
 - **29 of 30 outcomes were right.** The fairer score is 5 of 6 predicted breaks, since always saying "nothing breaks" would score 25.
-- **The one miss hid lost orders.** With Kafka stopped, shoppers still saw success. Checkout marked 129 orders as sent, but Kafka held 25.
+- **The one miss hid lost orders.** With Kafka stopped, shoppers still saw success. Checkout marked 129 orders as sent, but Kafka held 25. This is 3.2.0 behaviour; newer code handles it differently.
 
 Details and limits are in the [test results](opentelemetry-demo-3.2.0/results.md).
 
